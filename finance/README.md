@@ -14,6 +14,7 @@ A hidden, login-protected page for Matthew (Texas) and Bri (Pennsylvania) to tra
 | `app.js` | The app (Firebase login, live data, all screens) |
 | `calc.js` | Bill schedules, averages, monthly estimates, calendar links |
 | `scan.js` | Receipt, bill and pay stub scanning with Gemini |
+| `tour.js` | The guided tour |
 | `finance.css` | Styling (matches the main site) |
 | `firebase-config.js` | **You fill this in** (step 2) |
 | `firestore.rules` | Database security rules (step 4) |
@@ -72,6 +73,7 @@ Firebase turns on App Check for AI Logic, so scanning only works once this is do
 - **Bills**: rent, utilities, home gas, car and renters insurance, phone, and so on. Weekly, every 2 weeks, monthly, every 3 months, yearly or one time. Each bill has an **Add to Google Calendar** button that creates a repeating reminder on its due date.
 - **Income**: enter take-home pay each week. Shows your weekly average and estimated monthly income, and lists any week you skipped.
 - **Money out**: log purchases like groceries, fuel and eating out. Tick **Add sales tax** to add 8.25% (Texas) or 6% (Pennsylvania) to a before-tax amount. Groceries are tax-free in both states. Bills marked paid show up here automatically.
+- **Guided tour**: right after the first-login balance question, each person gets a short step-by-step tour of every tab (it switches tabs and highlights each part as it explains it). It only starts on its own once; press **Tour** at the top any time to watch it again. Keyboard: arrows to move, Esc to close.
 - **Scanning**: on **Money out** (receipts), **Bills** (bills and invoices) and **Income** (pay stubs), press the Scan button, then take a photo or pick a screenshot or PDF. The form fills itself in and the filled fields are outlined in green. Check them, then press Add; nothing is saved until you do.
   - If a receipt's tax matches your rate, the amount goes in before tax with the tax box ticked. Otherwise (for example a tip was added), the full total goes in and the tax is noted.
   - Bills only keep the last 4 digits of an account number.

@@ -10,7 +10,7 @@
     <title>Private</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png">
     <link rel="stylesheet" href="/assets/css/fonts.css">
-    <link rel="stylesheet" href="finance.css?v=20261213d">
+    <link rel="stylesheet" href="finance.css?v=20261213f">
 </head>
 <body>
     <!-- Setup notice (shown until firebase-config.js is filled in) -->
@@ -50,7 +50,10 @@
                 <button class="btn icon" id="month-next" aria-label="Next month">&#8250;</button>
                 <button class="btn ghost small" id="month-today">This month</button>
             </div>
-            <button class="btn ghost small" id="logout">Sign out</button>
+            <div class="top-actions">
+                <button class="btn ghost small" id="tour-btn" type="button">Tour</button>
+                <button class="btn ghost small" id="logout">Sign out</button>
+            </div>
         </header>
 
         <nav class="tabs" role="tablist">
@@ -69,6 +72,6 @@
 
     <div id="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="app.js?v=20261213d"></script>
+    <script type="module" src="app.js?v=20261213f"></script>
 </body>
 </html>

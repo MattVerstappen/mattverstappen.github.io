@@ -8,15 +8,16 @@ import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213d";
-import * as CFG from "./firebase-config.js?v=20261213d"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261213d";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213f";
+import * as CFG from "./firebase-config.js?v=20261213f"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261213f";
+import { startTour, isTourOpen } from "./tour.js?v=20261213f";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
-    PAYPAL_FEES, paypalFee, transferSplit, transferIncome
-} from "./calc.js?v=20261213d";
+    PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
+} from "./calc.js?v=20261213f";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -49,7 +50,7 @@ if (!configured) {
 
     onAuthStateChanged(auth, user => {
         S.unsub.forEach(u => u()); S.unsub = [];
-        S.bills = []; S.payments = []; S.income = []; S.profiles = {}; S.loaded = {}; S.edit = {};
+        S.bills = []; S.payments = []; S.income = []; S.profiles = {}; S.loaded = {}; S.edit = {}; S.tourStarted = false;
         const email = user && user.email ? user.email.toLowerCase() : "";
         const key = email.endsWith("@" + LOGIN_DOMAIN) ? email.split("@")[0] : null;
         if (!user || !PEOPLE[key]) {
@@ -206,11 +207,22 @@ const freqOptions = sel => Object.entries(FREQUENCIES).map(([k, f]) => `<option 
 const amt = v => (v === undefined || v === null || v === "" ? "" : Number(v).toFixed(2));
 const signClass = n => (n < 0 ? "neg" : "pos");
 
-document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
-    S.tab = b.dataset.tab; S.edit = {};
-    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+function goTab(tab) {
+    S.tab = tab; S.edit = {};
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === tab));
     render();
-}));
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => goTab(b.dataset.tab)));
+
+function runTour() {
+    if (!S.me || isTourOpen()) return;
+    const partner = partnerOf(S.me);
+    startTour({
+        me: S.me, partner, meInfo: PEOPLE[S.me], partnerInfo: PEOPLE[partner], taxRate: rate(S.me), goTab,
+        onFinish: () => { if (!(S.profiles[S.me] || {}).tourDone) S.fb.setProfile({ tourDone: true }).catch(() => {}); }
+    });
+}
+$("#tour-btn").addEventListener("click", runTour);
 $("#month-prev").addEventListener("click", () => { [S.y, S.m] = addMonths(S.y, S.m, -1); render(); });
 $("#month-next").addEventListener("click", () => { [S.y, S.m] = addMonths(S.y, S.m, 1); render(); });
 $("#month-today").addEventListener("click", () => { const d = new Date(); S.y = d.getFullYear(); S.m = d.getMonth(); render(); });
@@ -224,9 +236,16 @@ function render(fromData = false) {
     const firstRun = S.loaded.profiles && !hasBalance(S.me);
     document.querySelector(".tabs").hidden = firstRun;
     document.querySelector(".month-nav").style.display = firstRun ? "none" : "";
+    $("#tour-btn").hidden = firstRun;
     const fn = firstRun ? welcome : ({ overview, bills, income: incomeView, spending, send: sendView, partner: partnerView, joint, settings }[S.tab] || overview);
     $("#main").innerHTML = S.loaded.profiles ? fn() : `<p class="muted">Loading...</p>`;
     wire();
+    // First time in (right after the bank balance question): show the guided tour once.
+    const prof = S.profiles[S.me];
+    if (!firstRun && S.loaded.profiles && prof && !prof.tourDone && !S.tourStarted) {
+        S.tourStarted = true;
+        setTimeout(runTour, 400);
+    }
 }
 
 // ---------- Views ----------
@@ -264,7 +283,7 @@ function balanceCard(owner) {
 function statCards(s) {
     const label = { past: "Final", current: "Estimate", future: "Estimate" }[s.status];
     return `
-    <div class="grid cards">
+    <div class="grid cards" data-tour="stats">
         <div class="card stat">
             <span class="k">Needed at start of month</span>
             <span class="v">${money(s.startNeeded)}</span>
@@ -299,8 +318,8 @@ function remindersBlock(owner) {
     }
     const missing = missingIncomeWeeks(S.income, owner, new Date(), 4);
     const mine = owner === S.me, nm = esc(NAMES[owner]);
-    if (!soon.length && !missing.length) return `<div class="card ok">${mine ? "All caught up" : `${nm} is all caught up`}: no bills due in the next 7 days and earnings are entered for the last 4 weeks.</div>`;
-    return `<div class="card reminders"><h3>${mine ? "Reminders" : `${nm}'s reminders`}</h3><ul>
+    if (!soon.length && !missing.length) return `<div class="card ok" data-tour="reminders">${mine ? "All caught up" : `${nm} is all caught up`}: no bills due in the next 7 days and earnings are entered for the last 4 weeks.</div>`;
+    return `<div class="card reminders" data-tour="reminders"><h3>${mine ? "Reminders" : `${nm}'s reminders`}</h3><ul>
         ${soon.map(x => `<li class="${x.date < today ? "late" : ""}"><strong>${esc(x.bill.name)}</strong> ${money(x.total)} ${x.date < today ? "was due" : "due"} ${fmtDate(x.date)}</li>`).join("")}
         ${missing.map(w => `<li>${mine ? "Enter your earnings" : "No earnings entered yet"} for the week of ${fmtDate(w)} - ${fmtDate(addDays(w, 6))}</li>`).join("")}
     </ul></div>`;
@@ -336,9 +355,9 @@ function overview() {
     const s = summaryFor(S.me);
     return `
     ${remindersBlock(S.me)}
-    <div class="grid cards">${balanceCard(S.me)}</div>
+    <div class="grid cards" data-tour="balance">${balanceCard(S.me)}</div>
     ${statCards(s)}
-    <section class="card"><h2>Bills due in ${MONTHS[S.m]}</h2>${dueTable(s, true)}</section>
+    <section class="card" data-tour="due"><h2>Bills due in ${MONTHS[S.m]}</h2>${dueTable(s, true)}</section>
     <section class="card"><h2>Spending by category</h2>${categoryTable(S.me, s)}</section>`;
 }
 
@@ -485,7 +504,7 @@ function joint() {
     const missing = owners.filter(o => !bal[o]).map(o => PEOPLE[o].name);
     const balRow = (label, k) => `<tr><td>${label}</td>${owners.map(o => `<td class="r ${bal[o] ? signClass(bal[o][k]) : "muted"}">${bal[o] ? money(bal[o][k]) : "Not set yet"}</td>`).join("")}<td class="r strong">${money(balSum(k))}</td></tr>`;
     return `
-    <div class="grid cards">
+    <div class="grid cards" data-tour="joint">
         <div class="card stat balance"><span class="k">Together: in the bank now</span><span class="v ${signClass(balSum("now"))}">${money(balSum("now"))}</span>${missing.length ? `<span class="sub">${esc(missing.join(" and "))} hasn't entered a starting balance yet</span>` : ""}</div>
         <div class="card stat balance"><span class="k">Together: at end of ${MONTHS[new Date().getMonth()]}</span><span class="v ${signClass(balSum("end"))}">${money(balSum("end"))}</span></div>
     </div>
@@ -504,7 +523,9 @@ function joint() {
     </section>
     <section class="card"><h2>Money out by category</h2>
         ${Object.keys(perCat).length ? `<table class="tbl"><thead><tr><th>Category</th>${owners.map(o => `<th class="r">${esc(PEOPLE[o].name)}</th>`).join("")}<th class="r">Combined</th></tr></thead><tbody>
-        ${CATEGORIES.filter(c => perCat[c.id]).map(c => `<tr><td>${esc(c.label)}</td>${owners.map(o => `<td class="r">${money(perCat[c.id][o] || 0)}</td>`).join("")}<td class="r strong">${money(sum(owners.map(o => perCat[c.id][o] || 0)))}</td></tr>`).join("")}
+        ${CATEGORIES.filter(c => perCat[c.id]).map(c => `<tr><td>${esc(c.id === "transfer" ? "Sent to each other (Combined = PayPal fees only)" : c.label)}</td>${owners.map(o => `<td class="r">${money(perCat[c.id][o] || 0)}</td>`).join("")}<td class="r strong">${money(c.id === "transfer"
+            ? sum(owners.flatMap(o => sums[o].payments.filter(p => p.toOwner).map(p => Number(p.fee) || 0)))
+            : sum(owners.map(o => perCat[c.id][o] || 0)))}</td></tr>`).join("")}
         </tbody></table>` : `<p class="muted">Nothing logged yet this month.</p>`}
     </section>
     <section class="card"><h2>Last 6 months together</h2>
@@ -523,12 +544,14 @@ function sendView() {
     const paidBy = mine.feePaidBy === "partner" ? "partner" : "me";
     const sent = S.payments.filter(p => p.owner === S.me && p.toOwner && inMonth(p.date, S.y, S.m));
     const got = S.payments.filter(p => p.owner === o && p.toOwner === S.me && inMonth(p.date, S.y, S.m));
-    const yearFees = sum(S.payments.filter(p => p.owner === S.me && p.toOwner && String(p.date).startsWith(S.y + "-")).map(p => p.fee || 0));
+    const monthKey = `${S.y}-${String(S.m + 1).padStart(2, "0")}-`;
+    const monthFees = feesBorneBy(S.payments, S.me, monthKey);
+    const yearFees = feesBorneBy(S.payments, S.me, S.y + "-");
     const rows = [...sent, ...got].sort((a, b) => b.date.localeCompare(a.date));
     return `
     <div class="grid cards">
         <div class="card stat"><span class="k">Sent to ${pn} in ${MONTHS[S.m]}</span><span class="v">${money(sum(sent.map(p => p.received)))}</span><span class="sub">${money(sum(sent.map(p => p.total)))} left your account</span></div>
-        <div class="card stat"><span class="k">PayPal fees in ${MONTHS[S.m]}</span><span class="v ${sum(sent.map(p => p.fee || 0)) ? "neg" : ""}">${money(sum(sent.map(p => p.fee || 0)))}</span><span class="sub">${money(yearFees)} in fees so far in ${S.y}</span></div>
+        <div class="card stat"><span class="k">PayPal fees you paid in ${MONTHS[S.m]}</span><span class="v ${monthFees ? "neg" : ""}">${money(monthFees)}</span><span class="sub">${money(yearFees)} in fees so far in ${S.y}, counting fees taken from money you received</span></div>
         <div class="card stat"><span class="k">Received from ${pn} in ${MONTHS[S.m]}</span><span class="v">${money(sum(got.map(p => p.received)))}</span></div>
     </div>
     <section class="card"><h2>Send money to ${pn}</h2>
@@ -556,7 +579,7 @@ function sendView() {
         ${rows.length ? `<table class="tbl"><thead><tr><th>Date</th><th>Direction</th><th class="r">Left sender</th><th class="r">Fee</th><th class="r">Received</th><th></th></tr></thead><tbody>
         ${rows.map(p => `<tr><td>${fmtDate(p.date)}</td>
             <td>${p.owner === S.me ? `You to ${pn}` : `${pn} to you`}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</td>
-            <td class="r">${money(p.total)}</td><td class="r ${p.fee ? "neg" : ""}">${money(p.fee || 0)}<div class="muted small">${p.fee ? (p.feePaidBy === "partner" ? "paid by receiver" : "paid by sender") : ""}</div></td>
+            <td class="r">${money(p.total)}</td><td class="r ${p.fee ? "neg" : ""}">${money(p.fee || 0)}<div class="muted small">${p.fee ? `paid by ${(p.feePaidBy === "partner") === (p.owner === S.me) ? pn : "you"}` : ""}</div></td>
             <td class="r">${money(p.received)}</td>
             <td>${p.owner === S.me ? `<div class="row-actions"><button class="btn small danger" data-act="del" data-col="payments" data-id="${p.id}">Delete</button></div>` : ""}</td></tr>`).join("")}
         </tbody></table>` : `<p class="muted">No money sent between you this month.</p>`}
@@ -587,7 +610,7 @@ function settings() {
     const weekday = pr.reminderDay ?? 0;
     const days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
     return `
-    <section class="card"><h2>Bank balance</h2>
+    <section class="card" data-tour="settings-balance"><h2>Bank balance</h2>
         ${(() => { const b = balanceFor(S.me); return b ? `<p>Estimated balance now: <strong class="${signClass(b.now)}">${money(b.now)}</strong> <span class="muted small">(started at ${money(b.start)} on ${fmtDate(b.since)})</span></p>` : ""; })()}
         <p class="muted small">If this drifts from what your bank app shows (a purchase you forgot to log, interest, a refund), enter your real balance here. It becomes the new starting point and nothing you've logged is deleted.</p>
         <form id="balance-form" class="form-grid">
@@ -805,6 +828,7 @@ function wire() {
             total: split.total, fee: split.fee, feePaidBy: d.feePaidBy === "partner" ? "partner" : "me", received: split.received,
             toOwner: o, method: "PayPal", note: (d.note || "").trim(), billId: null, paidOn: d.date
         }), `Recorded ${money(split.received)} to ${NAMES[o]}`);
+        S.profiles[S.me] = { ...(S.profiles[S.me] || {}), feeMethod: d.method, feePaidBy: d.feePaidBy };
         S.fb.setProfile({ feeMethod: d.method, feePaidBy: d.feePaidBy }).catch(() => {});
         render();
     });
