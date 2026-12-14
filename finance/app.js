@@ -8,15 +8,16 @@ import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213e";
-import * as CFG from "./firebase-config.js?v=20261213e"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261213e";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213f";
+import * as CFG from "./firebase-config.js?v=20261213f"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261213f";
+import { startTour, isTourOpen } from "./tour.js?v=20261213f";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
     PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
-} from "./calc.js?v=20261213e";
+} from "./calc.js?v=20261213f";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -49,7 +50,7 @@ if (!configured) {
 
     onAuthStateChanged(auth, user => {
         S.unsub.forEach(u => u()); S.unsub = [];
-        S.bills = []; S.payments = []; S.income = []; S.profiles = {}; S.loaded = {}; S.edit = {};
+        S.bills = []; S.payments = []; S.income = []; S.profiles = {}; S.loaded = {}; S.edit = {}; S.tourStarted = false;
         const email = user && user.email ? user.email.toLowerCase() : "";
         const key = email.endsWith("@" + LOGIN_DOMAIN) ? email.split("@")[0] : null;
         if (!user || !PEOPLE[key]) {
@@ -206,11 +207,22 @@ const freqOptions = sel => Object.entries(FREQUENCIES).map(([k, f]) => `<option 
 const amt = v => (v === undefined || v === null || v === "" ? "" : Number(v).toFixed(2));
 const signClass = n => (n < 0 ? "neg" : "pos");
 
-document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
-    S.tab = b.dataset.tab; S.edit = {};
-    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+function goTab(tab) {
+    S.tab = tab; S.edit = {};
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === tab));
     render();
-}));
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => goTab(b.dataset.tab)));
+
+function runTour() {
+    if (!S.me || isTourOpen()) return;
+    const partner = partnerOf(S.me);
+    startTour({
+        me: S.me, partner, meInfo: PEOPLE[S.me], partnerInfo: PEOPLE[partner], taxRate: rate(S.me), goTab,
+        onFinish: () => { if (!(S.profiles[S.me] || {}).tourDone) S.fb.setProfile({ tourDone: true }).catch(() => {}); }
+    });
+}
+$("#tour-btn").addEventListener("click", runTour);
 $("#month-prev").addEventListener("click", () => { [S.y, S.m] = addMonths(S.y, S.m, -1); render(); });
 $("#month-next").addEventListener("click", () => { [S.y, S.m] = addMonths(S.y, S.m, 1); render(); });
 $("#month-today").addEventListener("click", () => { const d = new Date(); S.y = d.getFullYear(); S.m = d.getMonth(); render(); });
@@ -224,9 +236,16 @@ function render(fromData = false) {
     const firstRun = S.loaded.profiles && !hasBalance(S.me);
     document.querySelector(".tabs").hidden = firstRun;
     document.querySelector(".month-nav").style.display = firstRun ? "none" : "";
+    $("#tour-btn").hidden = firstRun;
     const fn = firstRun ? welcome : ({ overview, bills, income: incomeView, spending, send: sendView, partner: partnerView, joint, settings }[S.tab] || overview);
     $("#main").innerHTML = S.loaded.profiles ? fn() : `<p class="muted">Loading...</p>`;
     wire();
+    // First time in (right after the bank balance question): show the guided tour once.
+    const prof = S.profiles[S.me];
+    if (!firstRun && S.loaded.profiles && prof && !prof.tourDone && !S.tourStarted) {
+        S.tourStarted = true;
+        setTimeout(runTour, 400);
+    }
 }
 
 // ---------- Views ----------
@@ -264,7 +283,7 @@ function balanceCard(owner) {
 function statCards(s) {
     const label = { past: "Final", current: "Estimate", future: "Estimate" }[s.status];
     return `
-    <div class="grid cards">
+    <div class="grid cards" data-tour="stats">
         <div class="card stat">
             <span class="k">Needed at start of month</span>
             <span class="v">${money(s.startNeeded)}</span>
@@ -299,8 +318,8 @@ function remindersBlock(owner) {
     }
     const missing = missingIncomeWeeks(S.income, owner, new Date(), 4);
     const mine = owner === S.me, nm = esc(NAMES[owner]);
-    if (!soon.length && !missing.length) return `<div class="card ok">${mine ? "All caught up" : `${nm} is all caught up`}: no bills due in the next 7 days and earnings are entered for the last 4 weeks.</div>`;
-    return `<div class="card reminders"><h3>${mine ? "Reminders" : `${nm}'s reminders`}</h3><ul>
+    if (!soon.length && !missing.length) return `<div class="card ok" data-tour="reminders">${mine ? "All caught up" : `${nm} is all caught up`}: no bills due in the next 7 days and earnings are entered for the last 4 weeks.</div>`;
+    return `<div class="card reminders" data-tour="reminders"><h3>${mine ? "Reminders" : `${nm}'s reminders`}</h3><ul>
         ${soon.map(x => `<li class="${x.date < today ? "late" : ""}"><strong>${esc(x.bill.name)}</strong> ${money(x.total)} ${x.date < today ? "was due" : "due"} ${fmtDate(x.date)}</li>`).join("")}
         ${missing.map(w => `<li>${mine ? "Enter your earnings" : "No earnings entered yet"} for the week of ${fmtDate(w)} - ${fmtDate(addDays(w, 6))}</li>`).join("")}
     </ul></div>`;
@@ -336,9 +355,9 @@ function overview() {
     const s = summaryFor(S.me);
     return `
     ${remindersBlock(S.me)}
-    <div class="grid cards">${balanceCard(S.me)}</div>
+    <div class="grid cards" data-tour="balance">${balanceCard(S.me)}</div>
     ${statCards(s)}
-    <section class="card"><h2>Bills due in ${MONTHS[S.m]}</h2>${dueTable(s, true)}</section>
+    <section class="card" data-tour="due"><h2>Bills due in ${MONTHS[S.m]}</h2>${dueTable(s, true)}</section>
     <section class="card"><h2>Spending by category</h2>${categoryTable(S.me, s)}</section>`;
 }
 
@@ -485,7 +504,7 @@ function joint() {
     const missing = owners.filter(o => !bal[o]).map(o => PEOPLE[o].name);
     const balRow = (label, k) => `<tr><td>${label}</td>${owners.map(o => `<td class="r ${bal[o] ? signClass(bal[o][k]) : "muted"}">${bal[o] ? money(bal[o][k]) : "Not set yet"}</td>`).join("")}<td class="r strong">${money(balSum(k))}</td></tr>`;
     return `
-    <div class="grid cards">
+    <div class="grid cards" data-tour="joint">
         <div class="card stat balance"><span class="k">Together: in the bank now</span><span class="v ${signClass(balSum("now"))}">${money(balSum("now"))}</span>${missing.length ? `<span class="sub">${esc(missing.join(" and "))} hasn't entered a starting balance yet</span>` : ""}</div>
         <div class="card stat balance"><span class="k">Together: at end of ${MONTHS[new Date().getMonth()]}</span><span class="v ${signClass(balSum("end"))}">${money(balSum("end"))}</span></div>
     </div>
@@ -591,7 +610,7 @@ function settings() {
     const weekday = pr.reminderDay ?? 0;
     const days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
     return `
-    <section class="card"><h2>Bank balance</h2>
+    <section class="card" data-tour="settings-balance"><h2>Bank balance</h2>
         ${(() => { const b = balanceFor(S.me); return b ? `<p>Estimated balance now: <strong class="${signClass(b.now)}">${money(b.now)}</strong> <span class="muted small">(started at ${money(b.start)} on ${fmtDate(b.since)})</span></p>` : ""; })()}
         <p class="muted small">If this drifts from what your bank app shows (a purchase you forgot to log, interest, a refund), enter your real balance here. It becomes the new starting point and nothing you've logged is deleted.</p>
         <form id="balance-form" class="form-grid">
