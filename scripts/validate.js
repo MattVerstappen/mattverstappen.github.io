@@ -91,6 +91,10 @@ manifest.forEach(function (slug) {
         if (!fs.existsSync(path.join(dir, f))) {
             err(slug + ': photoFiles entry "' + f + '" does not exist in projects/' + slug + '/');
         }
+        const thumb = f.replace(/\.[^.]+$/, '') + '-thumb.webp';
+        if (p.photoThumbs && !fs.existsSync(path.join(dir, thumb))) {
+            err(slug + ': photoThumbs is true but "' + thumb + '" is missing (run: python scripts/make-thumbs.py)');
+        }
     });
     if (p.viewPage && !fs.existsSync(path.join(ROOT, String(p.viewPage).replace(/^\//, '')))) {
         err(slug + ': viewPage "' + p.viewPage + '" does not exist');
