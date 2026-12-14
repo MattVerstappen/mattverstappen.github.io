@@ -30,4 +30,4 @@ export const PAGE_URL = "https://matthewderekrall.com/finance/";
 // Gemini model used to read receipts, bills and pay stubs. This one is fast and does not need billing.
 export const AI_MODEL = "gemini-3.5-flash-lite";
 // reCAPTCHA v3 SITE key (the public one) for App Check. Scanning is blocked until this is set.
-export const APP_CHECK_SITE_KEY = "PASTE_RECAPTCHA_V3_SITE_KEY";
+export const APP_CHECK_SITE_KEY = "6LfpGEcuAAAAADp3h7-bB3ynVRQTKI0K7Oh65hzw";
