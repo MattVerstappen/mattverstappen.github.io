@@ -8,16 +8,16 @@ import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213g";
-import * as CFG from "./firebase-config.js?v=20261213g"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261213g";
-import { startTour, isTourOpen } from "./tour.js?v=20261213g";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213h";
+import * as CFG from "./firebase-config.js?v=20261213h"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261213h";
+import { startTour, isTourOpen } from "./tour.js?v=20261213h";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
     PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
-} from "./calc.js?v=20261213g";
+} from "./calc.js?v=20261213h";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -545,7 +545,9 @@ function sendView() {
     const o = partnerOf(S.me), pn = esc(NAMES[o]);
     const mine = S.profiles[S.me] || {}, theirs = S.profiles[o] || {};
     const method = PAYPAL_FEES[mine.feeMethod] ? mine.feeMethod : "bank";
-    const paidBy = mine.feePaidBy === "partner" ? "partner" : "me";
+    const scanned = S.edit.scan && S.edit.scan.kind === "transfer" ? S.edit.scan.values : null;
+    const m0 = scanned && PAYPAL_FEES[scanned.method] ? scanned.method : method;
+    const paidBy = (scanned ? scanned.feePaidBy : mine.feePaidBy) === "partner" ? "partner" : "me";
     const sent = S.payments.filter(p => p.owner === S.me && p.toOwner && inMonth(p.date, S.y, S.m));
     const got = S.payments.filter(p => p.owner === o && p.toOwner === S.me && inMonth(p.date, S.y, S.m));
     const monthKey = `${S.y}-${String(S.m + 1).padStart(2, "0")}-`;
@@ -559,19 +561,21 @@ function sendView() {
         <div class="card stat"><span class="k">Received from ${pn} in ${MONTHS[S.m]}</span><span class="v">${money(sum(got.map(p => p.received)))}</span></div>
     </div>
     <section class="card"><h2>Send money to ${pn}</h2>
-        <form id="send-form" class="form-grid">
-            <label>Amount to send ($)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required placeholder="e.g. 200.00"></label>
-            <label>Paying with<select name="method">${Object.entries(PAYPAL_FEES).map(([k, f]) => `<option value="${k}" ${k === method ? "selected" : ""}>${feeLabel(k, f, S.me)}</option>`).join("")}</select></label>
-            <label>PayPal fee ($)<input name="fee" type="number" step="0.01" min="0" inputmode="decimal" value="0.00"></label>
+        <form id="send-form" class="form-grid" ${scanned ? 'data-scanned="1"' : ""}>
+            ${scanBar("transfer", "Scan PayPal receipt")}
+            <label>Amount to send ($)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required placeholder="e.g. 200.00" value="${amt(scanned?.amount)}"></label>
+            <label>Paying with<select name="method">${Object.entries(PAYPAL_FEES).map(([k, f]) => `<option value="${k}" ${k === m0 ? "selected" : ""}>${feeLabel(k, f, S.me)}</option>`).join("")}</select></label>
+            <label>PayPal fee ($)<input name="fee" type="number" step="0.01" min="0" inputmode="decimal" value="${scanned ? amt(scanned.fee) : "0.00"}"></label>
             <label>Who pays the fee<select name="feePaidBy">
                 <option value="me" ${paidBy === "me" ? "selected" : ""}>Me (added on top)</option>
                 <option value="partner" ${paidBy === "partner" ? "selected" : ""}>${pn} (taken from what they get)</option></select></label>
-            <label>Date sent<input name="date" type="date" required value="${iso(new Date())}"></label>
-            <label>Note<input name="note" maxlength="200" placeholder="e.g. Half of the internet bill"></label>
+            <label>Date sent<input name="date" type="date" required value="${esc(scanned?.date || iso(new Date()))}"></label>
+            <label>Note<input name="note" maxlength="200" placeholder="e.g. Half of the internet bill" value="${esc(scanned?.note || "")}"></label>
             <div class="send-summary wide" id="send-summary" role="status"></div>
             <div class="actions wide">
                 ${theirs.paypalMe ? `<a class="btn" id="paypal-link" target="_blank" rel="noopener noreferrer" href="https://paypal.me/${encodeURIComponent(theirs.paypalMe)}">Open PayPal to pay ${pn}</a>` : ""}
                 <button class="btn primary" type="submit">Record transfer</button>
+                ${scanned ? `<button class="btn ghost" type="button" data-act="cancel">Clear</button>` : ""}
             </div>
             <p class="muted small wide">This page can't move money by itself. ${theirs.paypalMe
                 ? `Press "Open PayPal" to send it there with the amount filled in, then come back and press Record transfer.`
@@ -749,9 +753,10 @@ function wire() {
     const sf = document.getElementById("send-form");
     if (sf) {
         const o = partnerOf(S.me), theirs = S.profiles[o] || {};
-        const update = (fromFee) => {
+        const update = (fromFee, keep = false) => {
             const a = Number(sf.amount.value) || 0;
-            if (!fromFee) { const cf = cardFee(S.me); const fee = paypalFee(a, sf.method.value, cf.pct, cf.fixed); if (fee !== null) sf.fee.value = fee.toFixed(2); }
+            if (keep) { /* scanned values: show them exactly as read */ }
+            else if (!fromFee) { const cf = cardFee(S.me); const fee = paypalFee(a, sf.method.value, cf.pct, cf.fixed); if (fee !== null) sf.fee.value = fee.toFixed(2); }
             else if (sf.method.value !== "custom") sf.method.value = "custom";
             const x = transferSplit(a, sf.fee.value, sf.feePaidBy.value);
             $("#send-summary").innerHTML = a > 0
@@ -764,7 +769,7 @@ function wire() {
         sf.method.addEventListener("change", () => update(false));
         sf.feePaidBy.addEventListener("change", () => update(false));
         sf.fee.addEventListener("input", () => update(true));
-        update(false);
+        update(false, sf.dataset.scanned === "1");
     }
 
     document.querySelectorAll("input[data-scan]").forEach(inp => inp.addEventListener("change", async () => {
@@ -775,14 +780,24 @@ function wire() {
         render();
         try {
             const r = await scanDocument({ app: S.app, kind, file, modelName: CFG.AI_MODEL || "gemini-3.5-flash-lite",
-                rate: rate(S.me), stateName: PEOPLE[S.me].state, today: iso(new Date()) });
+                rate: rate(S.me), stateName: PEOPLE[S.me].state, today: iso(new Date()), card: cardFee(S.me) });
             const values = r.values || null;
-            S.edit = { scan: { kind, values, filled: values ? Object.keys(values) : [], error: !r.ok,
-                msg: r.ok ? "Filled in from your photo. Check the highlighted fields, then press Add." : r.message } };
+            const toWho = r.recipient ? ` to ${r.recipient}` : "";
+            if (r.switchTo === "transfer") {
+                goTab("send");
+                S.edit = { scan: { kind: "transfer", values, filled: Object.keys(values), msg: `This is a PayPal transfer${toWho}, not a store receipt, so it goes here. Check the highlighted fields, then press Record transfer.` } };
+            } else {
+                S.edit = { scan: { kind, values, filled: values ? Object.keys(values) : [], error: !r.ok,
+                    msg: !r.ok ? r.message : kind === "transfer" ? `Filled in from your PayPal receipt${toWho}. Check the highlighted fields, then press Record transfer.`
+                        : "Filled in from your photo. Check the highlighted fields, then press Add." } };
+            }
         } catch (ex) {
             S.edit = { scan: { kind, msg: ex.message || "Scanning failed.", error: true } };
         }
         render();
+        // Bring the filled-in form into view (the Send tab has summary cards above it on phones).
+        const filledForm = document.querySelector("#main .filled")?.closest("form");
+        if (filledForm) filledForm.scrollIntoView({ block: "start", behavior: "smooth" });
     }));
     document.querySelectorAll("select[data-taxdefault]").forEach(sel => sel.addEventListener("change", () => {
         const box = sel.form.querySelector('input[name="taxable"]');
@@ -837,6 +852,7 @@ function wire() {
             total: split.total, fee: split.fee, feePaidBy: d.feePaidBy === "partner" ? "partner" : "me", received: split.received,
             toOwner: o, method: "PayPal", note: (d.note || "").trim(), billId: null, paidOn: d.date
         }), `Recorded ${money(split.received)} to ${NAMES[o]}`);
+        S.edit = {};   // clear scanned values so the same transfer can't be recorded twice by accident
         S.profiles[S.me] = { ...(S.profiles[S.me] || {}), feeMethod: d.method, feePaidBy: d.feePaidBy };
         S.fb.setProfile({ feeMethod: d.method, feePaidBy: d.feePaidBy }).catch(() => {});
         render();
