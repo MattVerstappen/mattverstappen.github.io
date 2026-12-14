@@ -1,7 +1,7 @@
 // Reads a receipt, bill/invoice or pay stub photo with Gemini (Firebase AI Logic) and
 // returns clean values for the matching form. Nothing is saved: the photo is sent once,
 // read, and thrown away. The person always checks the filled form before saving.
-import { CATEGORIES, FREQUENCIES, round2 } from "./calc.js?v=20261213f";
+import { CATEGORIES, FREQUENCIES, round2, paypalFee } from "./calc.js?v=20261213h";
 
 const SDK = "13.4.0";
 const MAX_SIDE = 1600;          // shrink photos to this many pixels on the long side
@@ -20,19 +20,26 @@ const catHelp = CATEGORIES.map(c => `${c.id} (${c.label})`).join(", ");
 function schemaFor(kind, Schema) {
     const s = (description) => Schema.string({ description });
     const n = (description) => Schema.number({ description });
-    if (kind === "receipt") {
+    if (kind === "receipt" || kind === "transfer") {
         return Schema.object({
             properties: {
-                readable: Schema.boolean({ description: "false if this is not a readable receipt" }),
+                readable: Schema.boolean({ description: "false if this is not a readable receipt or money transfer" }),
+                docType: s("'money transfer' if money was sent to or received from a person (PayPal, Venmo, Zelle, Cash App, a bank transfer to a person); otherwise 'store receipt'"),
+                direction: s("For a money transfer: 'sent' if the account owner sent the money, 'received' if they received it"),
+                recipient: s("For a money transfer: name of the other person"),
+                sentAmount: n("For a money transfer: the amount sent to the person, before any fee (e.g. 'Sent to ...')"),
+                fee: n("For a money transfer: the fee charged; 0 if none shown"),
+                fundingSource: s("For a money transfer: how it was paid, one word: 'card' (debit or credit card), 'bank', 'balance' (PayPal balance) or 'other'. Never include card or account numbers."),
+                transactionId: s("Transaction ID or reference number, if shown"),
                 merchant: s("Store or business name, short and tidy, e.g. 'HEB' or 'Shell'"),
                 date: s("Purchase date as YYYY-MM-DD"),
                 subtotal: n("Amount before sales tax"),
                 tax: n("Sales tax charged; 0 if none shown"),
-                total: n("Final amount paid including tax and tip"),
+                total: n("Final amount paid, including tax, tip or transfer fee"),
                 category: s(`Best matching category id, one of: ${catHelp}`),
                 summary: s("Up to 6 words describing what was bought")
             },
-            optionalProperties: ["merchant", "date", "subtotal", "tax", "total", "category", "summary"]
+            optionalProperties: ["direction", "recipient", "sentAmount", "fee", "fundingSource", "transactionId", "merchant", "date", "subtotal", "tax", "total", "category", "summary"]
         });
     }
     if (kind === "bill") {
@@ -110,15 +117,46 @@ const cleanCat = (id, fallback) => (CATEGORIES.some(c => c.id === id) ? id : fal
 const tidy = s => (typeof s === "string" ? s.trim().replace(/\s+/g, " ").slice(0, 60) : "");
 
 function prompt(kind, today, stateName) {
-    const base = `Today is ${today}. The person lives in ${stateName}, USA. Read the attached ${kind === "receipt" ? "receipt" : kind === "bill" ? "bill or invoice" : "pay stub"} and fill in the fields. ` +
+    const what = { receipt: "receipt (a store receipt, or possibly a money transfer such as a PayPal payment to a person)",
+        transfer: "money transfer receipt or screenshot (for example a PayPal payment to a person)", bill: "bill or invoice" }[kind] || "pay stub";
+    const base = `Today is ${today}. The person lives in ${stateName}, USA. Read the attached ${what} and fill in the fields. ` +
         `If the year is missing from a date, assume the most recent past date (for receipts and pay stubs) or the next upcoming date (for bills). ` +
         `Use plain numbers without $ signs. Leave a field out if it is not on the document; do not guess amounts.`;
     return base;
 }
 
-// Turns the model's answer into form values. `rate` is the person's sales tax %.
-export function toFormValues(kind, raw, rate) {
+const isTransfer = raw => /transfer/i.test(String(raw.docType || ""));
+
+// A PayPal (or similar) transfer -> values for the "Send to partner" form.
+function transferValues(raw, card) {
+    if (/receiv/i.test(String(raw.direction || ""))) {
+        return { ok: false, message: "This shows money you received. The person who sent it records it on their Send tab, and it then shows up for you automatically." };
+    }
+    let sent = num(raw.sentAmount), fee = num(raw.fee) ?? 0, total = num(raw.total);
+    if (sent == null && total != null) sent = round2(total - fee);
+    if (sent == null) return { ok: false, message: "Found the transfer but not the amount. Please type it." };
+    // Fee added on top (total = sent + fee) or taken out of what the other person gets (total = sent).
+    const feePaidBy = fee > 0 && total != null && Math.abs(total - sent) <= 0.01 ? "partner" : "me";
+    const src = String(raw.fundingSource || "").toLowerCase();
+    let method = "custom";
+    if (fee === 0) method = "bank";
+    else if (/card/.test(src) && Math.abs(paypalFee(sent, "card", card.pct, card.fixed) - fee) <= 0.02) method = "card";
+    const v = { amount: sent, method, fee: round2(fee), feePaidBy, note: tidy(raw.transactionId) ? `PayPal ID ${tidy(raw.transactionId)}` : "" };
+    if (isDate(raw.date)) v.date = raw.date;
+    return { ok: true, values: v, recipient: tidy(raw.recipient) };
+}
+
+// Turns the model's answer into form values. `rate` is the person's sales tax %; `card` their PayPal card fee.
+export function toFormValues(kind, raw, rate, card = { pct: 2.9, fixed: 0.30 }) {
     if (!raw || raw.readable === false) return { ok: false, message: "Couldn't read that. Try a clearer, flatter photo with the whole document in frame." };
+    if (kind === "transfer") {
+        if (!isTransfer(raw)) return { ok: false, message: "This looks like a store receipt, not a transfer. Scan it on the Money out tab." };
+        return transferValues(raw, card);
+    }
+    if (kind === "receipt" && isTransfer(raw)) {
+        const t = transferValues(raw, card);
+        return t.ok ? { ...t, switchTo: "transfer" } : t;      // a transfer scanned on Money out moves to the Send tab
+    }
     if (kind === "receipt") {
         const subtotal = num(raw.subtotal), tax = num(raw.tax), total = num(raw.total);
         const v = { name: tidy(raw.merchant) || tidy(raw.summary) || "Receipt", category: cleanCat(raw.category, "other"), taxable: false, note: tidy(raw.summary) };
@@ -147,7 +185,7 @@ export function toFormValues(kind, raw, rate) {
     return { ok: v.amount != null, values: v, message: v.amount != null ? "" : "Found the pay stub but not the take-home pay. Please type it." };
 }
 
-export async function scanDocument({ app, kind, file, modelName, rate, stateName, today }) {
+export async function scanDocument({ app, kind, file, modelName, rate, stateName, today, card }) {
     const part = await toPart(file);
     const model = await getModel(app, kind, modelName);
     let res;
@@ -162,5 +200,5 @@ export async function scanDocument({ app, kind, file, modelName, rate, stateName
     }
     let raw;
     try { raw = JSON.parse(res.response.text()); } catch { raw = null; }
-    return toFormValues(kind, raw, rate);
+    return toFormValues(kind, raw, rate, card);
 }

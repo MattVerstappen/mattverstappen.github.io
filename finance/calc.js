@@ -275,10 +275,11 @@ export function projectedMonthEnd(balanceNow, s) {
 }
 
 // ---------- Sending money to the partner (PayPal) ----------
-// US personal payments: free from a bank account or PayPal balance; cards cost 2.90% + $0.49 (paypal.com/fees).
+// US personal payments: free from a bank account or PayPal balance; cards cost 2.9% + a fixed fee.
+// Default card fee matches what PayPal actually charged ($3.20 on $100); each person can change it in Settings.
 export const PAYPAL_FEES = {
     bank:   { label: "Bank or PayPal balance (free)", pct: 0, fixed: 0 },
-    card:   { label: "Card (2.9% + $0.49)", pct: 2.9, fixed: 0.49 },
+    card:   { label: "Card (2.9% + $0.30)", pct: 2.9, fixed: 0.30 },   // matches a real $100 transfer: $3.20 fee
     custom: { label: "Other fee (type it in)" }
 };
 export function paypalFee(amount, method, pct, fixed) {
