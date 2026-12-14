@@ -833,9 +833,10 @@ footer { padding: 36px 0; border-top: 1px solid #3B1F5E; }
 }
 .proj-hero .hero-bg {
     position: absolute; inset: 0;
-    background-size: cover; background-position: center top;
-    transition: opacity .6s;
     background: none;
+    background-size: cover; background-position: center top;
+    background-repeat: no-repeat;
+    transition: opacity .6s;
 }
 .hero-glow {
     position: absolute; inset: 0; pointer-events: none;
@@ -1236,6 +1237,15 @@ hr.divider { border:none; border-top:1px solid var(--border); margin: 48px 0; }
 }
 .lang-notice-dismiss:hover { color: var(--text); }
 .lang-notice.hidden { display: none; }
+/* On phones, collapse the notice to two lines (tap to expand) so the hero CTA stays on the first screen. */
+@media (max-width: 768px) {
+    .lang-notice { padding: 8px 16px; font-size: .8rem; line-height: 1.5; }
+    .lang-notice > span {
+        display: -webkit-box; -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; cursor: pointer;
+    }
+    .lang-notice.expanded > span { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+}
 
 /* ---- MOBILE LANGUAGE CHIPS ---- */
 .lang-chips {

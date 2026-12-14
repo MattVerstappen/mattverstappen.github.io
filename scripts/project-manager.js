@@ -90,7 +90,7 @@ function readProject(slug) {
 function orderedProject(p) {
     const out = {};
     ['title', 'degree', 'type', 'engine', 'status', 'event', 'awards', 'date',
-     'genre', 'photos', 'coverImage', 'coverWebp', 'photoFiles', 'itchId',
+     'genre', 'photos', 'coverImage', 'coverWebp', 'photoFiles', 'photoThumbs', 'itchId',
      'summary', 'description', 'tags', 'stack', 'links', 'file', 'viewPage',
      'articles'].forEach(function (k) {
         const v = p[k];
@@ -172,6 +172,8 @@ function apiSave(res, body) {
     removed.forEach(function (f) {
         const fp = path.join(dir, sanitizeFilename(f));
         if (fs.existsSync(fp)) fs.unlinkSync(fp);
+        const thumb = fp.replace(/\.[^.\\/]+$/, '') + '-thumb.webp';
+        if (fs.existsSync(thumb)) fs.unlinkSync(thumb);
     });
     let maxN = 0;
     (existing.photoFiles || []).forEach(function (f) {
@@ -207,6 +209,11 @@ function apiSave(res, body) {
         coverImage: coverImage,
         coverWebp: coverWebp,
         photoFiles: photoFiles,
+        // Cards use small WebP thumbnails only when every screenshot has one
+        // (run: python scripts/make-thumbs.py after adding screenshots).
+        photoThumbs: photoFiles.length > 0 && photoFiles.every(function (f) {
+            return fs.existsSync(path.join(dir, f.replace(/\.[^.]+$/, '') + '-thumb.webp'));
+        }) || undefined,
         itchId: p.itchId,
         summary: p.summary,
         description: p.description,

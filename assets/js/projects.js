@@ -113,7 +113,9 @@ function buildCard(proj) {
 
     const gallery = proj.photoFiles && proj.photoFiles.length
         ? '<div class="proj-gallery">' + proj.photoFiles.map(function (f) {
-            return '<a href="project.html?slug=' + slugUrl + '"><img src="' + assetPath(proj.slug, f) + '" class="proj-thumb" onerror="this.style.display=\'none\'" alt="' + titleSafe + ' screenshot"></a>';
+            // Small WebP thumbnails (scripts/make-thumbs.py) instead of the full-size screenshots.
+            const src = proj.photoThumbs ? f.replace(/\.[^.]+$/, '') + '-thumb.webp' : f;
+            return '<a href="project.html?slug=' + slugUrl + '"><img src="' + assetPath(proj.slug, src) + '" class="proj-thumb" loading="lazy" decoding="async" onerror="this.style.display=\'none\'" alt="' + titleSafe + ' screenshot"></a>';
           }).join('') + '</div>'
         : '';
 

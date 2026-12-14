@@ -189,6 +189,34 @@ function initLangNotice() {
         return;
     }
 
+    // On phones the text is clamped to two lines by CSS; tapping it expands it.
+    const text = notice.querySelector('span');
+    if (text) {
+        const mq = window.matchMedia('(max-width: 768px)');
+        const toggle = () => {
+            if (!mq.matches) return;
+            const open = notice.classList.toggle('expanded');
+            text.setAttribute('aria-expanded', String(open));
+        };
+        const syncA11y = () => {
+            if (mq.matches) {
+                text.setAttribute('role', 'button');
+                text.setAttribute('tabindex', '0');
+                text.setAttribute('aria-expanded', String(notice.classList.contains('expanded')));
+            } else {
+                text.removeAttribute('role');
+                text.removeAttribute('tabindex');
+                text.removeAttribute('aria-expanded');
+            }
+        };
+        syncA11y();
+        mq.addEventListener('change', syncA11y);
+        text.addEventListener('click', toggle);
+        text.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+        });
+    }
+
     const dismissBtn = notice.querySelector('.lang-notice-dismiss');
     if (dismissBtn) {
         dismissBtn.addEventListener('click', () => {
