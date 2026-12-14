@@ -57,11 +57,11 @@ Commit and push the `finance` folder. The page goes live at **https://matthewder
 3. The model is set in `firebase-config.js` as `AI_MODEL` (default `gemini-3.5-flash-lite`, which does not need billing).
 
 ### 8. Protect scanning with App Check (required for scanning)
-Firebase turns on App Check for AI Logic, so scanning only works once this is done. It stops anyone else from using your AI allowance.
-1. Go to <https://www.google.com/recaptcha/admin/create>, choose **reCAPTCHA v3**, and add the domain `matthewderekrall.com`. You get a **site key** and a **secret key**.
-2. Firebase console > **Security > App Check** > **Apps** tab > your web app > **reCAPTCHA**, paste the **secret key**, Save.
-3. Paste the **site key** into `APP_CHECK_SITE_KEY` in `firebase-config.js`.
-4. **Testing on your own computer (localhost):** open the page, press F12 > Console, copy the line "App Check debug token: ...", then in App Check > Apps > three-dot menu > **Manage debug tokens**, add it. Do not add `localhost` to the reCAPTCHA domains.
+Firebase turns on App Check for AI Logic, so scanning only works once this is done. It stops anyone else from using your AI allowance. It uses **Fraud Defense** (formerly reCAPTCHA Enterprise), which is free for up to 10,000 checks a month with no billing account.
+1. Google Cloud console (project **mdr-finance**) > search **Fraud Defense** (or reCAPTCHA) > enable the API if asked > **Create key**. Name it e.g. `finance web`, platform **Website**, domain `matthewderekrall.com`, and leave "use checkbox challenge" **off** (score-based). Copy the **key ID** (it starts with `6L`). There is no secret key with Fraud Defense.
+2. Firebase console > **Security > App Check** > **Apps** tab > your web app > **Fraud Defense**, paste that key into **reCAPTCHA Enterprise site key**, open Advanced settings and set App risk to **0.3**, Save.
+3. Paste the same key into `APP_CHECK_SITE_KEY` in `firebase-config.js`.
+4. **Testing on your own computer (localhost):** open the page, press F12 > Console, copy the line "App Check debug token: ...", then in App Check > Apps > three-dot menu > **Manage debug tokens**, add it.
 
 ## Using it
 

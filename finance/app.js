@@ -7,17 +7,17 @@ import {
 import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213h";
-import * as CFG from "./firebase-config.js?v=20261213h"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261213h";
-import { startTour, isTourOpen } from "./tour.js?v=20261213h";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213i";
+import * as CFG from "./firebase-config.js?v=20261213i"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261213i";
+import { startTour, isTourOpen } from "./tour.js?v=20261213i";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
     PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
-} from "./calc.js?v=20261213h";
+} from "./calc.js?v=20261213i";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -41,7 +41,9 @@ if (!configured) {
     const siteKey = CFG.APP_CHECK_SITE_KEY;
     if (siteKey && !String(siteKey).startsWith("PASTE")) {
         if (["localhost", "127.0.0.1"].includes(location.hostname)) self.FIREBASE_APPCHECK_DEBUG_TOKEN = true; // prints a token to register for local testing
-        try { initializeAppCheck(app, { provider: new ReCaptchaV3Provider(siteKey), isTokenAutoRefreshEnabled: true }); }
+        // Fraud Defense (reCAPTCHA Enterprise) by default; set APP_CHECK_PROVIDER = "v3" in firebase-config.js for a classic v3 key.
+        const provider = CFG.APP_CHECK_PROVIDER === "v3" ? new ReCaptchaV3Provider(siteKey) : new ReCaptchaEnterpriseProvider(siteKey);
+        try { initializeAppCheck(app, { provider, isTokenAutoRefreshEnabled: true }); }
         catch (ex) { console.warn("App Check not started", ex); }
     }
     const auth = getAuth(app);
