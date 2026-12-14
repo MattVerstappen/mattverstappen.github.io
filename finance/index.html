@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://www.google.com; frame-src https://*.firebaseapp.com https://www.google.com https://www.recaptcha.net; form-action 'self'; base-uri 'self';">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#0D0A14">
+    <title>Private</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png">
+    <link rel="stylesheet" href="/assets/css/fonts.css">
+    <link rel="stylesheet" href="finance.css?v=20261213d">
+</head>
+<body>
+    <!-- Setup notice (shown until firebase-config.js is filled in) -->
+    <section id="setup-view" class="center-view" hidden>
+        <div class="card narrow">
+            <h1>Finance tracker setup</h1>
+            <p class="muted">Firebase is not connected yet. Follow <code>finance/README.md</code> and paste your project settings into <code>finance/firebase-config.js</code>.</p>
+        </div>
+    </section>
+
+    <!-- Login -->
+    <section id="login-view" class="center-view" hidden>
+        <form id="login-form" class="card narrow" autocomplete="on">
+            <h1>Sign in</h1>
+            <label>Username
+                <input id="login-user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            </label>
+            <label>Password
+                <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
+            </label>
+            <label class="check"><input id="login-remember" type="checkbox"> Keep me signed in on this device</label>
+            <button type="submit" class="btn primary">Sign in</button>
+            <p id="login-error" class="error" role="alert"></p>
+        </form>
+    </section>
+
+    <!-- App -->
+    <div id="app-view" hidden>
+        <header class="topbar">
+            <div class="who">
+                <strong id="who-name"></strong>
+                <span id="who-state" class="pill"></span>
+            </div>
+            <div class="month-nav">
+                <button class="btn icon" id="month-prev" aria-label="Previous month">&#8249;</button>
+                <span id="month-label"></span>
+                <button class="btn icon" id="month-next" aria-label="Next month">&#8250;</button>
+                <button class="btn ghost small" id="month-today">This month</button>
+            </div>
+            <button class="btn ghost small" id="logout">Sign out</button>
+        </header>
+
+        <nav class="tabs" role="tablist">
+            <button data-tab="overview" class="active">My month</button>
+            <button data-tab="bills">Bills</button>
+            <button data-tab="income">Income</button>
+            <button data-tab="spending">Money out</button>
+            <button data-tab="send" id="tab-send">Send</button>
+            <button data-tab="partner" id="tab-partner">Partner</button>
+            <button data-tab="joint">Joint</button>
+            <button data-tab="settings">Settings</button>
+        </nav>
+
+        <main id="main" class="container"></main>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="app.js?v=20261213d"></script>
+</body>
+</html>
