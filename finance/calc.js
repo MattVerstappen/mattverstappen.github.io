@@ -161,7 +161,7 @@ export function monthSummary(data, owner, y, m, rate, today = new Date()) {
     const wagesActual = round2(incomeActual - transfersIn);
     const sent = pays.filter(p => p.toOwner);
     const transfersOut = sum(sent.map(p => p.total));                     // what left this person's account
-    const transferFees = sum(sent.map(p => Number(p.fee) || 0));
+    const transferFees = sum(sent.filter(p => p.feePaidBy !== "partner").map(p => Number(p.fee) || 0));   // fees this person actually lost
     const outActual = sum(pays.map(p => p.total));
     const outNonBill = sum(pays.filter(p => !p.billId).map(p => p.total));
 
@@ -304,4 +304,12 @@ export function transferIncome(payments, names = {}) {
         source: `${p.method || "PayPal"} from ${names[p.owner] || p.owner}`, note: p.note || "",
         transfer: true, fromOwner: p.owner, createdAt: p.createdAt
     }));
+}
+
+// PayPal fees a person actually lost: on what they sent when they paid the fee, plus on what they
+// received when the fee was taken out of their side.
+export function feesBorneBy(payments, owner, prefix) {
+    return sum(payments.filter(p => p.toOwner && String(p.date).startsWith(prefix) &&
+        ((p.owner === owner && p.feePaidBy !== "partner") || (p.toOwner === owner && p.feePaidBy === "partner")))
+        .map(p => Number(p.fee) || 0));
 }

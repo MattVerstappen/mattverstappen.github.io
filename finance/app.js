@@ -8,15 +8,15 @@ import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213d";
-import * as CFG from "./firebase-config.js?v=20261213d"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261213d";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213e";
+import * as CFG from "./firebase-config.js?v=20261213e"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261213e";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
-    PAYPAL_FEES, paypalFee, transferSplit, transferIncome
-} from "./calc.js?v=20261213d";
+    PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
+} from "./calc.js?v=20261213e";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -504,7 +504,9 @@ function joint() {
     </section>
     <section class="card"><h2>Money out by category</h2>
         ${Object.keys(perCat).length ? `<table class="tbl"><thead><tr><th>Category</th>${owners.map(o => `<th class="r">${esc(PEOPLE[o].name)}</th>`).join("")}<th class="r">Combined</th></tr></thead><tbody>
-        ${CATEGORIES.filter(c => perCat[c.id]).map(c => `<tr><td>${esc(c.label)}</td>${owners.map(o => `<td class="r">${money(perCat[c.id][o] || 0)}</td>`).join("")}<td class="r strong">${money(sum(owners.map(o => perCat[c.id][o] || 0)))}</td></tr>`).join("")}
+        ${CATEGORIES.filter(c => perCat[c.id]).map(c => `<tr><td>${esc(c.id === "transfer" ? "Sent to each other (Combined = PayPal fees only)" : c.label)}</td>${owners.map(o => `<td class="r">${money(perCat[c.id][o] || 0)}</td>`).join("")}<td class="r strong">${money(c.id === "transfer"
+            ? sum(owners.flatMap(o => sums[o].payments.filter(p => p.toOwner).map(p => Number(p.fee) || 0)))
+            : sum(owners.map(o => perCat[c.id][o] || 0)))}</td></tr>`).join("")}
         </tbody></table>` : `<p class="muted">Nothing logged yet this month.</p>`}
     </section>
     <section class="card"><h2>Last 6 months together</h2>
@@ -523,12 +525,14 @@ function sendView() {
     const paidBy = mine.feePaidBy === "partner" ? "partner" : "me";
     const sent = S.payments.filter(p => p.owner === S.me && p.toOwner && inMonth(p.date, S.y, S.m));
     const got = S.payments.filter(p => p.owner === o && p.toOwner === S.me && inMonth(p.date, S.y, S.m));
-    const yearFees = sum(S.payments.filter(p => p.owner === S.me && p.toOwner && String(p.date).startsWith(S.y + "-")).map(p => p.fee || 0));
+    const monthKey = `${S.y}-${String(S.m + 1).padStart(2, "0")}-`;
+    const monthFees = feesBorneBy(S.payments, S.me, monthKey);
+    const yearFees = feesBorneBy(S.payments, S.me, S.y + "-");
     const rows = [...sent, ...got].sort((a, b) => b.date.localeCompare(a.date));
     return `
     <div class="grid cards">
         <div class="card stat"><span class="k">Sent to ${pn} in ${MONTHS[S.m]}</span><span class="v">${money(sum(sent.map(p => p.received)))}</span><span class="sub">${money(sum(sent.map(p => p.total)))} left your account</span></div>
-        <div class="card stat"><span class="k">PayPal fees in ${MONTHS[S.m]}</span><span class="v ${sum(sent.map(p => p.fee || 0)) ? "neg" : ""}">${money(sum(sent.map(p => p.fee || 0)))}</span><span class="sub">${money(yearFees)} in fees so far in ${S.y}</span></div>
+        <div class="card stat"><span class="k">PayPal fees you paid in ${MONTHS[S.m]}</span><span class="v ${monthFees ? "neg" : ""}">${money(monthFees)}</span><span class="sub">${money(yearFees)} in fees so far in ${S.y}, counting fees taken from money you received</span></div>
         <div class="card stat"><span class="k">Received from ${pn} in ${MONTHS[S.m]}</span><span class="v">${money(sum(got.map(p => p.received)))}</span></div>
     </div>
     <section class="card"><h2>Send money to ${pn}</h2>
@@ -556,7 +560,7 @@ function sendView() {
         ${rows.length ? `<table class="tbl"><thead><tr><th>Date</th><th>Direction</th><th class="r">Left sender</th><th class="r">Fee</th><th class="r">Received</th><th></th></tr></thead><tbody>
         ${rows.map(p => `<tr><td>${fmtDate(p.date)}</td>
             <td>${p.owner === S.me ? `You to ${pn}` : `${pn} to you`}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</td>
-            <td class="r">${money(p.total)}</td><td class="r ${p.fee ? "neg" : ""}">${money(p.fee || 0)}<div class="muted small">${p.fee ? (p.feePaidBy === "partner" ? "paid by receiver" : "paid by sender") : ""}</div></td>
+            <td class="r">${money(p.total)}</td><td class="r ${p.fee ? "neg" : ""}">${money(p.fee || 0)}<div class="muted small">${p.fee ? `paid by ${(p.feePaidBy === "partner") === (p.owner === S.me) ? pn : "you"}` : ""}</div></td>
             <td class="r">${money(p.received)}</td>
             <td>${p.owner === S.me ? `<div class="row-actions"><button class="btn small danger" data-act="del" data-col="payments" data-id="${p.id}">Delete</button></div>` : ""}</td></tr>`).join("")}
         </tbody></table>` : `<p class="muted">No money sent between you this month.</p>`}
@@ -805,6 +809,7 @@ function wire() {
             total: split.total, fee: split.fee, feePaidBy: d.feePaidBy === "partner" ? "partner" : "me", received: split.received,
             toOwner: o, method: "PayPal", note: (d.note || "").trim(), billId: null, paidOn: d.date
         }), `Recorded ${money(split.received)} to ${NAMES[o]}`);
+        S.profiles[S.me] = { ...(S.profiles[S.me] || {}), feeMethod: d.method, feePaidBy: d.feePaidBy };
         S.fb.setProfile({ feeMethod: d.method, feePaidBy: d.feePaidBy }).catch(() => {});
         render();
     });
