@@ -1,7 +1,7 @@
 // Reads a receipt, bill/invoice or pay stub photo with Gemini (Firebase AI Logic) and
 // returns clean values for the matching form. Nothing is saved: the photo is sent once,
 // read, and thrown away. The person always checks the filled form before saving.
-import { CATEGORIES, FREQUENCIES, round2 } from "./calc.js?v=20261213f";
+import { CATEGORIES, FREQUENCIES, round2 } from "./calc.js?v=20261213g";
 
 const SDK = "13.4.0";
 const MAX_SIDE = 1600;          // shrink photos to this many pixels on the long side

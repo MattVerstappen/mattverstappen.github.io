@@ -8,16 +8,16 @@ import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213f";
-import * as CFG from "./firebase-config.js?v=20261213f"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261213f";
-import { startTour, isTourOpen } from "./tour.js?v=20261213f";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213g";
+import * as CFG from "./firebase-config.js?v=20261213g"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261213g";
+import { startTour, isTourOpen } from "./tour.js?v=20261213g";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
     PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
-} from "./calc.js?v=20261213f";
+} from "./calc.js?v=20261213g";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -204,6 +204,10 @@ function scanBar(kind, label) {
 
 const catOptions = sel => CATEGORIES.filter(c => !c.auto || c.id === sel).map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.label)}</option>`).join("");
 const freqOptions = sel => Object.entries(FREQUENCIES).map(([k, f]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${f.label}</option>`).join("");
+// Card fee for PayPal: the person's own numbers from Settings, else the default.
+const cardFee = owner => { const p = S.profiles[owner] || {};
+    return { pct: typeof p.cardPct === "number" ? p.cardPct : PAYPAL_FEES.card.pct, fixed: typeof p.cardFixed === "number" ? p.cardFixed : PAYPAL_FEES.card.fixed }; };
+const feeLabel = (k, f, owner) => k === "card" ? `Card (${cardFee(owner).pct}% + $${cardFee(owner).fixed.toFixed(2)})` : f.label;
 const amt = v => (v === undefined || v === null || v === "" ? "" : Number(v).toFixed(2));
 const signClass = n => (n < 0 ? "neg" : "pos");
 
@@ -557,7 +561,7 @@ function sendView() {
     <section class="card"><h2>Send money to ${pn}</h2>
         <form id="send-form" class="form-grid">
             <label>Amount to send ($)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required placeholder="e.g. 200.00"></label>
-            <label>Paying with<select name="method">${Object.entries(PAYPAL_FEES).map(([k, f]) => `<option value="${k}" ${k === method ? "selected" : ""}>${f.label}</option>`).join("")}</select></label>
+            <label>Paying with<select name="method">${Object.entries(PAYPAL_FEES).map(([k, f]) => `<option value="${k}" ${k === method ? "selected" : ""}>${feeLabel(k, f, S.me)}</option>`).join("")}</select></label>
             <label>PayPal fee ($)<input name="fee" type="number" step="0.01" min="0" inputmode="decimal" value="0.00"></label>
             <label>Who pays the fee<select name="feePaidBy">
                 <option value="me" ${paidBy === "me" ? "selected" : ""}>Me (added on top)</option>
@@ -622,9 +626,11 @@ function settings() {
     <section class="card"><h2>PayPal</h2>
         <form id="paypal-form" class="form-grid">
             <label>Your PayPal.me name (optional)<input name="paypalMe" maxlength="20" autocapitalize="none" spellcheck="false" value="${esc((S.profiles[S.me] || {}).paypalMe || "")}" placeholder="e.g. MatthewRall"></label>
-            <label>I usually pay with<select name="feeMethod">${Object.entries(PAYPAL_FEES).map(([k, f]) => `<option value="${k}" ${k === ((S.profiles[S.me] || {}).feeMethod || "bank") ? "selected" : ""}>${f.label}</option>`).join("")}</select></label>
+            <label>I usually pay with<select name="feeMethod">${Object.entries(PAYPAL_FEES).map(([k, f]) => `<option value="${k}" ${k === ((S.profiles[S.me] || {}).feeMethod || "bank") ? "selected" : ""}>${feeLabel(k, f, S.me)}</option>`).join("")}</select></label>
+            <label>Card fee: percent (%)<input name="cardPct" type="number" step="0.01" min="0" max="10" inputmode="decimal" value="${cardFee(S.me).pct}"></label>
+            <label>Card fee: fixed part ($)<input name="cardFixed" type="number" step="0.01" min="0" max="5" inputmode="decimal" value="${cardFee(S.me).fixed.toFixed(2)}"></label>
             <div class="actions"><button class="btn primary" type="submit">Save</button></div>
-            <p class="muted small wide">Your PayPal.me name is the part after paypal.me/ in your PayPal link. With it, ${esc(NAMES[partnerOf(S.me)])}'s "Send" tab can open PayPal with your name and the amount already filled in.</p>
+            <p class="muted small wide">If PayPal ever charges a different card fee, change the two card fee boxes so the fee fills in correctly. Your PayPal.me name is the part after paypal.me/ in your PayPal link. With it, ${esc(NAMES[partnerOf(S.me)])}'s "Send" tab can open PayPal with your name and the amount already filled in.</p>
         </form>
     </section>
     <section class="card"><h2>Sales tax</h2>
@@ -745,7 +751,7 @@ function wire() {
         const o = partnerOf(S.me), theirs = S.profiles[o] || {};
         const update = (fromFee) => {
             const a = Number(sf.amount.value) || 0;
-            if (!fromFee) { const fee = paypalFee(a, sf.method.value); if (fee !== null) sf.fee.value = fee.toFixed(2); }
+            if (!fromFee) { const cf = cardFee(S.me); const fee = paypalFee(a, sf.method.value, cf.pct, cf.fixed); if (fee !== null) sf.fee.value = fee.toFixed(2); }
             else if (sf.method.value !== "custom") sf.method.value = "custom";
             const x = transferSplit(a, sf.fee.value, sf.feePaidBy.value);
             $("#send-summary").innerHTML = a > 0
@@ -817,7 +823,10 @@ function wire() {
     });
     on("paypal-form", d => {
         const name = String(d.paypalMe || "").trim().replace(/^.*paypal\.me\//i, "").replace(/[^A-Za-z0-9]/g, "").slice(0, 20);
-        return run(S.fb.setProfile({ paypalMe: name, feeMethod: PAYPAL_FEES[d.feeMethod] ? d.feeMethod : "bank" }), "PayPal settings saved");
+        const pct = Number(d.cardPct), fixed = Number(d.cardFixed);
+        return run(S.fb.setProfile({ paypalMe: name, feeMethod: PAYPAL_FEES[d.feeMethod] ? d.feeMethod : "bank",
+            cardPct: isFinite(pct) && pct >= 0 ? round2(pct) : PAYPAL_FEES.card.pct,
+            cardFixed: isFinite(fixed) && fixed >= 0 ? round2(fixed) : PAYPAL_FEES.card.fixed }), "PayPal settings saved");
     });
     on("send-form", async (d, f) => {
         const o = partnerOf(S.me);
