@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://www.google.com; frame-src https://*.firebaseapp.com https://www.google.com https://www.recaptcha.net; form-action 'self'; base-uri 'self';">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow, noarchive">
     <meta name="referrer" content="no-referrer">
     <meta name="theme-color" content="#0D0A14">
     <title>Private</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png">
     <link rel="stylesheet" href="/assets/css/fonts.css">
-    <link rel="stylesheet" href="finance.css?v=20261218b">
+    <link rel="stylesheet" href="finance.css?v=20261218c">
 </head>
 <body>
     <!-- Setup notice (shown until firebase-config.js is filled in) -->
@@ -50,28 +50,40 @@
                 <button class="btn ghost small" id="month-today">This month</button>
             </div>
             <div class="top-actions">
-                <a class="btn ghost small" href="../">Back to Hangout</a>
+                <a class="btn ghost small" id="home-link" href="../"><span><span class="wide-only">Back to </span>Hangout</span></a>
                 <button class="btn ghost small" id="tour-btn" type="button">Tour</button>
                 <button class="btn ghost small" id="logout">Sign out</button>
             </div>
         </header>
 
-        <nav class="tabs" role="tablist">
-            <button data-tab="overview" class="active">My month</button>
-            <button data-tab="bills">Bills</button>
-            <button data-tab="income">Income</button>
-            <button data-tab="spending">Money out</button>
-            <button data-tab="send" id="tab-send">Send</button>
-            <button data-tab="partner" id="tab-partner">Partner</button>
-            <button data-tab="joint">Joint</button>
-            <button data-tab="settings">Settings</button>
+        <!-- Phones: this becomes a bar along the bottom, and the .extra tabs move into the More menu -->
+        <nav class="tabs" aria-label="Sections">
+            <button type="button" data-tab="overview" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>My month</button>
+            <button type="button" data-tab="bills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Bills</button>
+            <button type="button" data-tab="income"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Income</button>
+            <button type="button" data-tab="spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M4 20h16"/></svg>Money out</button>
+            <button type="button" data-tab="send" class="extra">Send</button>
+            <button type="button" data-tab="partner" class="extra">Partner</button>
+            <button type="button" data-tab="joint" class="extra">Joint</button>
+            <button type="button" data-tab="settings" class="extra">Settings</button>
+            <button type="button" id="more-btn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>More</button>
         </nav>
+
+        <dialog id="more-menu" aria-label="More">
+            <button type="button" data-tab="send">Send</button>
+            <button type="button" data-tab="partner">Partner</button>
+            <button type="button" data-tab="joint">Joint</button>
+            <button type="button" data-tab="settings">Settings</button>
+            <button type="button" data-more="#tour-btn">Tour</button>
+            <button type="button" data-more="#logout">Sign out</button>
+            <button type="button" value="close" class="quiet" id="more-close">Close</button>
+        </dialog>
 
         <main id="main" class="container"></main>
     </div>
 
     <div id="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="app.js?v=20261218b"></script>
+    <script type="module" src="app.js?v=20261218c"></script>
 </body>
 </html>

@@ -65,6 +65,7 @@ Firebase turns on App Check for AI Logic, so scanning only works once this is do
 
 ## Using it
 
+- **On a phone**: the main tabs sit along the bottom, and Send, partner, Joint, Settings, Tour and Sign out are under **More**. Add forms stay folded until you press the add or scan button. Phone layout lives in the "Phones" part of `finance.css` (700px and narrower).
 - **First login**: each person is asked once how much is in their bank account right now. That is the starting point: earnings add to it and money out (including bills marked paid) comes off it, giving a live **Bank balance now** and **Balance at end of the month** on My month and Joint. If it drifts from the real bank figure, enter the real number in **Settings > Bank balance**; nothing logged is deleted.
 
 - **My month**: reminders (bills due in the next 7 days, weeks with no earnings entered), the four key numbers, this month's bills with **Mark paid**, and spending by category with 3-month averages.
