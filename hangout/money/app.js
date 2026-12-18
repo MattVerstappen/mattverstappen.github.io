@@ -8,16 +8,16 @@ import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261218b";
-import * as CFG from "./firebase-config.js?v=20261218b"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261218b";
-import { startTour, isTourOpen } from "./tour.js?v=20261218b";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261218c";
+import * as CFG from "./firebase-config.js?v=20261218c"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261218c";
+import { startTour, isTourOpen } from "./tour.js?v=20261218c";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
     PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
-} from "./calc.js?v=20261218b";
+} from "./calc.js?v=20261218c";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -72,8 +72,8 @@ if (!configured) {
         $("#who-name").textContent = PEOPLE[key].name;
         $("#who-state").textContent = PEOPLE[key].state;
         const pn = PEOPLE[partnerOf(key)].name;
-        $("#tab-send").textContent = `Send to ${pn}`;
-        $("#tab-partner").textContent = `${pn}'s month`;
+        document.querySelectorAll('[data-tab="send"]').forEach(b => { b.textContent = `Send to ${pn}`; });
+        document.querySelectorAll('[data-tab="partner"]').forEach(b => { b.textContent = `${pn}'s month`; });
         listen(db);
         render();
     });
@@ -109,7 +109,7 @@ if (!configured) {
         }
     });
 
-    $("#logout").addEventListener("click", () => signOut(auth));
+    $("#logout").addEventListener("click", () => { if (confirm("Sign out on this device? You'll need your password to get back in.")) signOut(auth); });
 
     S.fb = {
         add: (col, data) => addDoc(collection(db, col), { ...data, owner: S.me, createdAt: serverTimestamp() }),
@@ -213,12 +213,25 @@ const feeLabel = (k, f, owner) => k === "card" ? `Card (${cardFee(owner).pct}% +
 const amt = v => (v === undefined || v === null || v === "" ? "" : Number(v).toFixed(2));
 const signClass = n => (n < 0 ? "neg" : "pos");
 
-function goTab(tab) {
-    S.tab = tab; S.edit = {};
-    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === tab));
-    render();
+// Highlights the current tab. On phones the less-used tabs live in the More menu.
+function markTab(tab) {
+    document.querySelectorAll("[data-tab]").forEach(x => {
+        x.classList.toggle("active", x.dataset.tab === tab);
+        x.dataset.tab === tab ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current");
+    });
+    $("#more-btn").classList.toggle("active", !!$(`#more-menu [data-tab="${tab}"]`));
+    document.body.dataset.view = tab;
 }
-document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => goTab(b.dataset.tab)));
+function goTab(tab) {
+    S.tab = tab; S.edit = {}; S.formOpen = false;
+    markTab(tab);
+    render();
+    if (!isTourOpen()) window.scrollTo(0, 0);
+}
+document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { $("#more-menu").close(); goTab(b.dataset.tab); }));
+$("#more-btn").addEventListener("click", () => $("#more-menu").showModal());
+$("#more-menu").addEventListener("click", e => { if (["more-menu", "more-close"].includes(e.target.id) || e.target.closest("[data-more]")) $("#more-menu").close(); });
+document.querySelectorAll("[data-more]").forEach(b => b.addEventListener("click", () => $(b.dataset.more).click()));
 
 function runTour() {
     if (!S.me || isTourOpen()) return;
@@ -236,15 +249,20 @@ $("#month-today").addEventListener("click", () => { const d = new Date(); S.y = 
 // fromData = true when triggered by live database updates; skip then if someone is typing in a form.
 function render(fromData = false) {
     if (!S.me) return;
-    $("#month-label").textContent = `${MONTHS[S.m]} ${S.y}`;
+    $("#month-label").innerHTML = `${MONTHS[S.m].slice(0, 3)}<span class="wide-only">${MONTHS[S.m].slice(3)}</span> ${S.y}`;
+    const t0 = new Date();
+    document.body.classList.toggle("other-month", S.y !== t0.getFullYear() || S.m !== t0.getMonth());
     const a = document.activeElement;
     if (fromData && a && a.closest && a.closest("#main form")) return;
     const firstRun = S.loaded.profiles && !hasBalance(S.me);
     document.querySelector(".tabs").hidden = firstRun;
+    document.body.classList.toggle("first-run", !!firstRun);
     document.querySelector(".month-nav").style.display = firstRun ? "none" : "";
     $("#tour-btn").hidden = firstRun;
     const fn = firstRun ? welcome : ({ overview, bills, income: incomeView, spending, send: sendView, partner: partnerView, joint, settings }[S.tab] || overview);
+    const typed = fromData ? keepTyped() : null;
     $("#main").innerHTML = S.loaded.profiles ? fn() : `<p class="muted">Loading...</p>`;
+    if (typed) typed();
     wire();
     // First time in (right after the bank balance question): show the guided tour once.
     const prof = S.profiles[S.me];
@@ -252,6 +270,52 @@ function render(fromData = false) {
         S.tourStarted = true;
         setTimeout(runTour, 400);
     }
+}
+
+// A live update redraws the page. Hold on to anything typed in a form so it isn't lost.
+function keepTyped() {
+    const vals = [...document.querySelectorAll("#main form[id]")].flatMap(f => [...f.elements].filter(e => e.name)
+        .filter(e => e.type === "checkbox" ? e.checked !== e.defaultChecked : e.tagName === "SELECT"
+            ? [...e.options].some(o => o.selected !== o.defaultSelected) && e.value !== e.options[0].value : e.value !== e.defaultValue)
+        .map(e => [f.id, e.name, e.type === "checkbox" ? e.checked : e.value]));
+    return () => vals.forEach(([id, name, v]) => {
+        const e = document.getElementById(id)?.elements[name]; if (!e) return;
+        if (e.type === "checkbox") e.checked = v; else e.value = v;
+    });
+}
+
+// Phones: the add forms start folded behind a button so your list comes first.
+// On bigger screens the stylesheet shows the form as normal.
+const FOLDS = { "bill-form": ["Add a bill", "Scan a bill"], "income-form": ["Add earnings", "Scan pay stub"],
+    "payment-form": ["Log money out", "Scan receipt"], "send-form": ["Record a transfer", "Scan receipt"] };
+function foldForms() {
+    for (const [id, [add, scan]] of Object.entries(FOLDS)) {
+        const f = document.getElementById(id); if (!f) continue;
+        const open = S.formOpen || isTourOpen() || Object.keys(S.edit).length > 0;
+        const bar = document.createElement("div");
+        bar.className = "fold-bar";
+        bar.innerHTML = open ? (Object.keys(S.edit).length ? "" : `<button type="button" class="btn ghost small" data-fold="close">Close</button>`)
+            : `<button type="button" class="btn primary" data-fold="open">${add}</button><button type="button" class="btn" data-fold="scan">${scan}</button>`;
+        const card = f.closest(".card");
+        card.classList.toggle("folded", !open);
+        card.prepend(bar);
+        bar.addEventListener("click", e => {
+            const b = e.target.closest("[data-fold]"); if (!b) return;
+            if (b.dataset.fold === "scan") return f.querySelector('[data-act="scan"]').click();
+            S.formOpen = b.dataset.fold === "open"; render();
+        });
+    }
+}
+
+// Phones: one button shows or hides the small print under the totals.
+function explainButton() {
+    const grids = [...document.querySelectorAll("#main .grid.cards")].filter(g => g.querySelector(".sub:not(.keep)"));
+    if (!grids.length) return;
+    const b = document.createElement("button");
+    const label = () => { b.textContent = document.body.classList.contains("explain") ? "Hide the details" : "How are these worked out?"; };
+    b.type = "button"; b.className = "explain-btn"; label();
+    b.addEventListener("click", () => { document.body.classList.toggle("explain"); label(); });
+    grids[grids.length - 1].after(b);
 }
 
 // ---------- Views ----------
@@ -333,7 +397,7 @@ function remindersBlock(owner) {
 
 function dueTable(s, canEdit) {
     if (!s.due.length) return `<p class="muted">No bills due this month. Add them on the Bills tab.</p>`;
-    return `<table class="tbl"><thead><tr><th>Due</th><th>Bill</th><th>Category</th><th class="r">Amount</th><th>Status</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
+    return `<table class="tbl t-row t-due"><thead><tr><th>Due</th><th>Bill</th><th>Category</th><th class="r">Amount</th><th>Status</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
     ${s.due.map(x => `<tr class="${x.paid ? "paid" : ""}">
         <td>${fmtDate(x.date)}</td><td>${esc(x.bill.name)}${x.bill.taxable ? ' <span class="tag">+tax</span>' : ""}</td>
         <td>${esc(catLabel(x.bill.category))}</td><td class="r">${money(x.total)}</td>
@@ -352,7 +416,7 @@ function categoryTable(owner, s) {
     const avg = s.categoryAverages.byCat;
     const cats = CATEGORIES.filter(c => budget[c.id] || avg[c.id] || thisMonth[c.id]);
     if (!cats.length) return `<p class="muted">Nothing yet. Add bills and log money out to see averages.</p>`;
-    return `<table class="tbl"><thead><tr><th>Category</th><th class="r">Bills (monthly)</th><th class="r">3-month average</th><th class="r">This month</th></tr></thead><tbody>
+    return `<table class="tbl t-keep"><thead><tr><th>Category</th><th class="r">Bills (monthly)</th><th class="r">3-month average</th><th class="r">This month</th></tr></thead><tbody>
         ${cats.map(c => `<tr><td>${esc(c.label)}</td><td class="r">${money(budget[c.id] || 0)}</td><td class="r">${money(avg[c.id] || 0)}</td><td class="r">${money(thisMonth[c.id] || 0)}</td></tr>`).join("")}
     </tbody><tfoot><tr><td>Total</td><td class="r">${money(sum(Object.values(budget)))}</td><td class="r">${money(sum(Object.values(avg)))}</td><td class="r">${money(sum(Object.values(thisMonth)))}</td></tr></tfoot></table>`;
 }
@@ -393,14 +457,14 @@ function bills() {
     </section>
     <section class="card">
         <h2>My bills <span class="muted small">~${money(monthlyTotal)} per month</span></h2>
-        ${mine.length ? `<table class="tbl tbl-wide"><thead><tr><th>Bill</th><th>Category</th><th>Repeats</th><th class="r">Amount</th><th class="r">Per month</th><th>Reminder</th><th></th></tr></thead><tbody>
+        ${mine.length ? `<table class="tbl tbl-wide t-row t-bills"><thead><tr><th>Bill</th><th>Category</th><th>Repeats</th><th class="r">Amount</th><th class="r">Per month</th><th>Reminder</th><th></th></tr></thead><tbody>
         ${mine.map(b => `<tr class="${b.active === false ? "off" : ""}">
             <td>${esc(b.name)}${b.taxable ? ' <span class="tag">+tax</span>' : ""}${b.notes ? `<div class="muted small">${esc(b.notes)}</div>` : ""}</td>
             <td>${esc(catLabel(b.category))}</td>
             <td>${FREQUENCIES[b.frequency]?.label || ""}<div class="muted small">next ${fmtDate(b.anchorDate)}</div></td>
             <td class="r">${money(withTax(b.amount, b.taxable, r))}</td>
-            <td class="r">${money(monthlyEquivalent(b, r))}</td>
-            <td><a class="btn small ghost" target="_blank" rel="noopener" href="${esc(billCalLink(b))}">Add to Google Calendar</a></td>
+            <td class="r ${b.frequency === "monthly" ? "" : "differs"}">${money(monthlyEquivalent(b, r))}</td>
+            <td><a class="btn small ghost" target="_blank" rel="noopener" href="${esc(billCalLink(b))}"><span>Add to <span class="wide-only">Google </span>Calendar</span></a></td>
             <td><div class="row-actions">
                 <button class="btn small" data-act="edit-bill" data-id="${b.id}">Edit</button>
                 <button class="btn small ghost" data-act="toggle-bill" data-id="${b.id}">${b.active === false ? "Resume" : "Pause"}</button>
@@ -438,8 +502,8 @@ function incomeView() {
         </form>
     </section>
     <section class="card"><h2>Earnings in ${MONTHS[S.m]} ${S.y}</h2>
-        ${rows.length ? `<table class="tbl"><thead><tr><th>Date</th><th>Week of</th><th>Source</th><th class="r">Amount</th><th></th></tr></thead><tbody>
-        ${rows.map(i => `<tr><td>${fmtDate(i.date)}</td><td>${fmtDate(mondayOf(parse(i.date)))}</td><td>${esc(i.source)}${i.note ? `<div class="muted small">${esc(i.note)}</div>` : ""}</td><td class="r">${money(i.amount)}</td>
+        ${rows.length ? `<table class="tbl t-row t-income"><thead><tr><th>Date</th><th>Week of</th><th>Source</th><th class="r">Amount</th><th></th></tr></thead><tbody>
+        ${rows.map(i => `<tr><td>${fmtDate(i.date)}</td><td>${fmtDate(mondayOf(parse(i.date)))}</td><td>${esc(i.source) || '<span class="phone-only">Earnings</span>'}${i.note ? `<div class="muted small">${esc(i.note)}</div>` : ""}</td><td class="r">${money(i.amount)}</td>
             <td>${i.transfer ? `<span class="tag">from ${esc(NAMES[i.fromOwner])}</span>` : `<div class="row-actions"><button class="btn small" data-act="edit-income" data-id="${i.id}">Edit</button><button class="btn small danger" data-act="del" data-col="income" data-id="${i.id}">Delete</button></div>`}</td></tr>`).join("")}
         </tbody></table>` : `<p class="muted">No earnings entered for this month yet.</p>`}
     </section>`;
@@ -470,9 +534,9 @@ function spending() {
         </form>
     </section>
     <section class="card"><h2>Money out in ${MONTHS[S.m]} ${S.y} <span class="muted small">${money(sum(rows.map(p => p.total)))}</span></h2>
-        ${rows.length ? `<table class="tbl"><thead><tr><th>Date</th><th>What</th><th>Category</th><th class="r">Before tax</th><th class="r">Total</th><th></th></tr></thead><tbody>
+        ${rows.length ? `<table class="tbl t-row t-out"><thead><tr><th>Date</th><th>What</th><th>Category</th><th class="r">Before tax</th><th class="r">Total</th><th></th></tr></thead><tbody>
         ${rows.map(p => `<tr><td>${fmtDate(p.date)}</td><td>${esc(p.name)}${p.billId ? ' <span class="tag">bill</span>' : ""}${p.toOwner && p.fee ? ` <span class="tag warn">${money(p.fee)} fee</span>` : ""}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</td><td>${esc(catLabel(p.category))}</td>
-            <td class="r">${money(p.amount)}</td><td class="r">${money(p.total)}</td>
+            <td class="r ${p.taxable ? "taxed" : ""}">${money(p.amount)}</td><td class="r">${money(p.total)}</td>
             <td><div class="row-actions">${p.toOwner ? "" : `<button class="btn small" data-act="edit-payment" data-id="${p.id}">Edit</button>`}<button class="btn small danger" data-act="del" data-col="payments" data-id="${p.id}">Delete</button></div></td></tr>`).join("")}
         </tbody></table>` : `<p class="muted">Nothing logged for this month yet.</p>`}
     </section>`;
@@ -511,7 +575,7 @@ function joint() {
     const balRow = (label, k) => `<tr><td>${label}</td>${owners.map(o => `<td class="r ${bal[o] ? signClass(bal[o][k]) : "muted"}">${bal[o] ? money(bal[o][k]) : "Not set yet"}</td>`).join("")}<td class="r strong">${money(balSum(k))}</td></tr>`;
     return `
     <div class="grid cards" data-tour="joint">
-        <div class="card stat balance"><span class="k">Together: in the bank now</span><span class="v ${signClass(balSum("now"))}">${money(balSum("now"))}</span>${missing.length ? `<span class="sub">${esc(missing.join(" and "))} hasn't entered a starting balance yet</span>` : ""}</div>
+        <div class="card stat balance"><span class="k">Together: in the bank now</span><span class="v ${signClass(balSum("now"))}">${money(balSum("now"))}</span>${missing.length ? `<span class="sub keep">${esc(missing.join(" and "))} hasn't entered a starting balance yet</span>` : ""}</div>
         <div class="card stat balance"><span class="k">Together: at end of ${MONTHS[new Date().getMonth()]}</span><span class="v ${signClass(balSum("end"))}">${money(balSum("end"))}</span></div>
     </div>
     <div class="grid cards">
@@ -521,14 +585,14 @@ function joint() {
         <div class="card stat"><span class="k">Together: end of month</span><span class="v ${signClass(total)}">${money(total)}</span></div>
     </div>
     <section class="card"><h2>Side by side - ${MONTHS[S.m]} ${S.y}</h2>
-        <table class="tbl"><thead><tr><th></th>${owners.map(o => `<th class="r">${esc(PEOPLE[o].name)} <span class="muted small">${PEOPLE[o].stateCode}</span></th>`).join("")}<th class="r">Combined</th></tr></thead><tbody>
+        <table class="tbl t-keep"><thead><tr><th></th>${owners.map(o => `<th class="r">${esc(PEOPLE[o].name)} <span class="muted small">${PEOPLE[o].stateCode}</span></th>`).join("")}<th class="r">Combined</th></tr></thead><tbody>
         ${rowsDef.map(([label, k]) => `<tr><td>${label}</td>${owners.map(o => `<td class="r ${k === "endEstimate" ? signClass(sums[o][k]) : ""}">${money(sums[o][k])}</td>`).join("")}<td class="r strong">${money(add(k))}</td></tr>`).join("")}
         ${balRow("Bank balance now", "now")}${balRow(`Bank balance at end of ${MONTHS[new Date().getMonth()]}`, "end")}
         </tbody></table>
         ${internal ? `<p class="muted small">Combined money in and out leave out the ${money(internal)} you sent each other this month, so it isn't counted twice. Only the PayPal fees count as money out.</p>` : ""}
     </section>
     <section class="card"><h2>Money out by category</h2>
-        ${Object.keys(perCat).length ? `<table class="tbl"><thead><tr><th>Category</th>${owners.map(o => `<th class="r">${esc(PEOPLE[o].name)}</th>`).join("")}<th class="r">Combined</th></tr></thead><tbody>
+        ${Object.keys(perCat).length ? `<table class="tbl t-keep"><thead><tr><th>Category</th>${owners.map(o => `<th class="r">${esc(PEOPLE[o].name)}</th>`).join("")}<th class="r">Combined</th></tr></thead><tbody>
         ${CATEGORIES.filter(c => perCat[c.id]).map(c => `<tr><td>${esc(c.id === "transfer" ? "Sent to each other (Combined = PayPal fees only)" : c.label)}</td>${owners.map(o => `<td class="r">${money(perCat[c.id][o] || 0)}</td>`).join("")}<td class="r strong">${money(c.id === "transfer"
             ? sum(owners.flatMap(o => sums[o].payments.filter(p => p.toOwner).map(p => Number(p.fee) || 0)))
             : sum(owners.map(o => perCat[c.id][o] || 0)))}</td></tr>`).join("")}
@@ -586,7 +650,7 @@ function sendView() {
         </form>
     </section>
     <section class="card"><h2>Money between you in ${MONTHS[S.m]} ${S.y}</h2>
-        ${rows.length ? `<table class="tbl"><thead><tr><th>Date</th><th>Direction</th><th class="r">Left sender</th><th class="r">Fee</th><th class="r">Received</th><th></th></tr></thead><tbody>
+        ${rows.length ? `<table class="tbl t-row t-send"><thead><tr><th>Date</th><th>Direction</th><th class="r">Left sender</th><th class="r">Fee</th><th class="r">Received</th><th></th></tr></thead><tbody>
         ${rows.map(p => `<tr><td>${fmtDate(p.date)}</td>
             <td>${p.owner === S.me ? `You to ${pn}` : `${pn} to you`}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ""}</td>
             <td class="r">${money(p.total)}</td><td class="r ${p.fee ? "neg" : ""}">${money(p.fee || 0)}<div class="muted small">${p.fee ? `paid by ${(p.feePaidBy === "partner") === (p.owner === S.me) ? pn : "you"}` : ""}</div></td>
@@ -608,7 +672,7 @@ function partnerView() {
     <section class="card"><h2>${n}'s bills due in ${MONTHS[S.m]}</h2>${dueTable(s, false)}</section>
     <section class="card"><h2>${n}'s spending by category</h2>${categoryTable(o, s)}</section>
     <section class="card"><h2>${n}'s money out in ${MONTHS[S.m]} ${S.y}</h2>
-        ${pays.length ? `<table class="tbl"><thead><tr><th>Date</th><th>What</th><th>Category</th><th class="r">Total</th></tr></thead><tbody>
+        ${pays.length ? `<table class="tbl t-row t-seen"><thead><tr><th>Date</th><th>What</th><th>Category</th><th class="r">Total</th></tr></thead><tbody>
         ${pays.map(p => `<tr><td>${fmtDate(p.date)}</td><td>${esc(p.name)}${p.billId ? ' <span class="tag">bill</span>' : ""}${p.toOwner && p.fee ? ` <span class="tag warn">${money(p.fee)} fee</span>` : ""}</td><td>${esc(catLabel(p.category))}</td><td class="r">${money(p.total)}</td></tr>`).join("")}
         </tbody></table>` : `<p class="muted">Nothing logged this month.</p>`}
     </section>`;
@@ -745,6 +809,8 @@ function labelTables() {
 
 function wire() {
     labelTables();
+    foldForms();
+    explainButton();
 
     // Highlight the fields the scanner filled in
     const sc = S.edit.scan;
@@ -812,13 +878,13 @@ function wire() {
     on("bill-form", async (d, f) => {
         const rec = { name: d.name.trim(), category: d.category, amount: round2(d.amount), frequency: d.frequency,
             anchorDate: d.anchorDate, taxable: !!f.taxable.checked, notes: (d.notes || "").trim() };
-        const id = S.edit.bill; S.edit = {};
+        const id = S.edit.bill; S.edit = {}; S.formOpen = false;
         await run(id ? S.fb.update("bills", id, rec) : S.fb.add("bills", { ...rec, active: true }), id ? "Bill updated" : "Bill added");
         f.reset(); render();
     });
     on("income-form", async (d, f) => {
         const rec = { date: d.date, amount: round2(d.amount), source: (d.source || "").trim(), note: (d.note || "").trim() };
-        const id = S.edit.income; S.edit = {};
+        const id = S.edit.income; S.edit = {}; S.formOpen = false;
         await run(id ? S.fb.update("income", id, rec) : S.fb.add("income", rec), "Earnings saved");
         f.reset(); render();
     });
@@ -826,7 +892,7 @@ function wire() {
         const r = rate(S.me); const taxable = !!f.taxable.checked;
         const rec = { date: d.date, name: d.name.trim(), category: d.category, amount: round2(d.amount), taxable,
             taxRate: taxable ? r : 0, total: withTax(d.amount, taxable, r), note: (d.note || "").trim() };
-        const id = S.edit.payment; S.edit = {};
+        const id = S.edit.payment; S.edit = {}; S.formOpen = false;
         await run(id ? S.fb.update("payments", id, rec) : S.fb.add("payments", { ...rec, billId: null }), "Saved");
         f.reset(); render();
     });
@@ -835,7 +901,7 @@ function wire() {
         if (!isFinite(value)) return toast("Enter a number, e.g. 1250.00");
         await run(S.fb.setBalance(value, d.date), "Balance saved");
         f.reset(); S.tab = "overview";
-        document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "overview"));
+        markTab("overview");
         render();
     });
     on("paypal-form", d => {
@@ -854,7 +920,7 @@ function wire() {
             total: split.total, fee: split.fee, feePaidBy: d.feePaidBy === "partner" ? "partner" : "me", received: split.received,
             toOwner: o, method: "PayPal", note: (d.note || "").trim(), billId: null, paidOn: d.date
         }), `Recorded ${money(split.received)} to ${NAMES[o]}`);
-        S.edit = {};   // clear scanned values so the same transfer can't be recorded twice by accident
+        S.edit = {}; S.formOpen = false;   // clear scanned values so the same transfer can't be recorded twice by accident
         S.profiles[S.me] = { ...(S.profiles[S.me] || {}), feeMethod: d.method, feePaidBy: d.feePaidBy };
         S.fb.setProfile({ feeMethod: d.method, feePaidBy: d.feePaidBy }).catch(() => {});
         render();
@@ -862,7 +928,7 @@ function wire() {
     on("reset-form", async (d, f) => {
         if (String(d.confirm || "").trim().toUpperCase() !== "DELETE") return toast('Type DELETE in the box first');
         try { const n = await S.fb.resetMine(); f.reset(); S.tab = "overview"; S.edit = {};
-            document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === "overview"));
+            markTab("overview");
             toast(`Deleted ${n} entries and your starting balance`); render(); }
         catch (ex) { toast("Could not delete: " + (ex.code || ex.message)); }
     });
@@ -905,7 +971,7 @@ function wire() {
             await run(S.fb.update("bills", id, { active: b.active === false }), b.active === false ? "Bill resumed" : "Bill paused");
         }
         else if (act === "fill-week") { S.edit = { prefillDate: date }; render(); document.querySelector('#income-form input[name="amount"]').focus(); }
-        else if (act === "cancel") { S.edit = {}; render(); }
+        else if (act === "cancel") { S.edit = {}; S.formOpen = false; render(); }
         else if (act === "scan") { const inp = btn.parentElement.querySelector("input[data-scan]"); inp.value = ""; inp.click(); }
         else if (act === "ics") downloadIcs();
         else if (act === "backup") downloadBackup();

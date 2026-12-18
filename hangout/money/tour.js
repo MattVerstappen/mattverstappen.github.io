@@ -9,7 +9,7 @@ function steps(c) {
         { title: `Hi ${esc(c.meInfo.name)}, welcome!`,
           text: `This is your private money tracker. It keeps track of your bills, what you earn and what you spend, so you always know roughly how much you have and whether you'll be OK at the end of the month.<br><br>This tour takes about 2 minutes. Use <b>Next</b> and <b>Back</b>, or press <b>Skip</b> to leave. You can watch it again any time.` },
         { tab: "overview", sel: ".tabs", title: "The tabs",
-          text: `Everything is split into tabs. Tap one to switch. We'll go through each of them now.` },
+          text: `Everything is split into tabs. Tap one to switch. On a phone, the rest are under <b>More</b>. We'll go through each of them now.` },
         { tab: "overview", sel: ".month-nav", title: "Pick a month",
           text: `Use the arrows to look at an earlier or later month. <b>This month</b> jumps back to today.` },
         { tab: "overview", sel: "[data-tour=balance]", title: "Your bank balance",
@@ -37,7 +37,7 @@ function steps(c) {
         { tab: "settings", sel: "#paypal-form", title: "Your PayPal link",
           text: `Add your PayPal.me name here (the part after paypal.me/). Then ${p} gets a button that opens PayPal with your name and the amount already filled in.<br><br>Settings also has your sales tax rate, calendar reminders and a backup button.` },
         { tab: "overview", sel: "#tour-btn", title: "That's it!",
-          text: `You're all set. If you ever forget how something works, press <b>Tour</b> up here to watch this again.<br><br>A good first step: add your bills on the <b>Bills</b> tab.`, last: true }
+          text: `You're all set. If you ever forget how something works, press <b>Tour</b> to watch this again (on a phone it's under <b>More</b>).<br><br>A good first step: add your bills on the <b>Bills</b> tab.`, last: true }
     ];
 }
 
@@ -77,7 +77,7 @@ export function startTour(ctx) {
         if (!el) {
             spot.style.display = "none";
             shade.classList.add("solid");
-            card.classList.add("center"); card.style.top = ""; card.style.left = "";
+            card.classList.remove("dock", "dock-top"); card.classList.add("center"); card.style.top = ""; card.style.left = "";
             return;
         }
         shade.classList.remove("solid");
@@ -86,8 +86,8 @@ export function startTour(ctx) {
         spot.style.top = `${r.top - pad}px`; spot.style.left = `${r.left - pad}px`;
         spot.style.width = `${r.width + pad * 2}px`; spot.style.height = `${r.height + pad * 2}px`;
         card.classList.remove("center");
-        if (vw < 640) { card.style.top = ""; card.style.left = ""; card.classList.add("dock"); return; }  // phones: card sits at the bottom
-        card.classList.remove("dock");
+        if (vw <= 700) { card.style.top = ""; card.style.left = ""; card.classList.add("dock"); card.classList.toggle("dock-top", r.top > vh / 2); return; }  // phones: card sits at the bottom
+        card.classList.remove("dock", "dock-top");
         const cw = card.offsetWidth, ch = card.offsetHeight, gap = 14;
         let top = r.bottom + pad + gap;
         if (top + ch > vh - 10) top = r.top - pad - gap - ch;          // not enough room below: go above
@@ -116,8 +116,8 @@ export function startTour(ctx) {
             const top = el.getBoundingClientRect().top + window.scrollY;
             const offset = (header ? header.offsetHeight : 0) + 16;
             const fits = el.offsetHeight < window.innerHeight * 0.45;
-            const y = window.innerWidth < 640 || !fits ? top - offset : top - (window.innerHeight - el.offsetHeight) / 2;
-            if (!el.closest(".topbar")) window.scrollTo({ top: Math.max(0, y), behavior: "instant" });
+            const y = window.innerWidth <= 700 || !fits ? top - offset : top - (window.innerHeight - el.offsetHeight) / 2;
+            if (!el.closest(".topbar") && getComputedStyle(el).position !== "fixed") window.scrollTo({ top: Math.max(0, y), behavior: "instant" });
         }
         requestAnimationFrame(() => { place(); card.querySelector("[data-tour-act=next]").focus({ preventScroll: true }); });
     };
