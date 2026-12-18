@@ -24,7 +24,7 @@ export const PEOPLE = {
 };
 
 // Public address of this page, used in calendar reminders so the reminder links straight here.
-export const PAGE_URL = "https://matthewderekrall.com/finance/";
+export const PAGE_URL = "https://matthewderekrall.com/hangout/money/";
 
 // Receipt scanning (see README steps 7 and 8).
 // Gemini model used to read receipts, bills and pay stubs. This one is fast and does not need billing.

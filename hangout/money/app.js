@@ -1,23 +1,23 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
     getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence,
-    browserLocalPersistence, browserSessionPersistence, updatePassword,
+    browserLocalPersistence, updatePassword,
     reauthenticateWithCredential, EmailAuthProvider
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
     getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, writeBatch, Timestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261213i";
-import * as CFG from "./firebase-config.js?v=20261213i"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
-import { scanDocument } from "./scan.js?v=20261213i";
-import { startTour, isTourOpen } from "./tour.js?v=20261213i";
+import { firebaseConfig, LOGIN_DOMAIN, PEOPLE, PAGE_URL } from "./firebase-config.js?v=20261218b";
+import * as CFG from "./firebase-config.js?v=20261218b"; // optional settings (AI_MODEL, APP_CHECK_SITE_KEY) may not exist in older configs
+import { scanDocument } from "./scan.js?v=20261218b";
+import { startTour, isTourOpen } from "./tour.js?v=20261218b";
 import {
     CATEGORIES, catLabel, FREQUENCIES, iso, parse, round2, sum, money, mondayOf, addDays, addMonths,
     withTax, monthSummary, monthlyEquivalent, weeklyIncomeStats, missingIncomeWeeks, inMonth,
     googleCalendarLink, buildIcs, bankBalance, projectedMonthEnd,
     PAYPAL_FEES, paypalFee, transferSplit, transferIncome, feesBorneBy
-} from "./calc.js?v=20261213i";
+} from "./calc.js?v=20261218b";
 
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -86,7 +86,7 @@ if (!configured) {
         const email = typed.includes("@") ? typed : `${typed}@${LOGIN_DOMAIN}`;
         const pass = $("#login-pass").value.trim(); // ignore accidental spaces at either end
         try {
-            await setPersistence(auth, $("#login-remember").checked ? browserLocalPersistence : browserSessionPersistence);
+            await setPersistence(auth, browserLocalPersistence);
             await signInWithEmailAndPassword(auth, email, pass);
             $("#login-pass").value = "";
         } catch (ex) {

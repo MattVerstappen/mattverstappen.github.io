@@ -1,0 +1,160 @@
+rules_version = '2';
+
+// Paste this whole file into Firebase console > Firestore Database > Rules, then click Publish.
+// It covers both the Hangout app and the money tracker. Only the two logins below can read anything.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function member() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'matthew@finance.matthewderekrall.com',
+          'bri@finance.matthewderekrall.com'
+        ];
+    }
+
+    function me() {
+      return request.auth.token.email.split('@')[0];
+    }
+
+    function validRecord() {
+      return request.resource.data.owner == me()
+        && request.resource.data.keys().hasAll(['owner'])
+        && (!('amount' in request.resource.data) || request.resource.data.amount is number);
+    }
+
+    // ---------- Money tracker: both can read, each person changes only their own ----------
+
+    match /profiles/{key} {
+      allow read: if member();
+      allow write: if member() && key == me();
+    }
+
+    match /bills/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && resource.data.owner == me() && validRecord();
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    match /payments/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && resource.data.owner == me() && validRecord();
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    match /income/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && resource.data.owner == me() && validRecord();
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    // ---------- Questions ----------
+
+    // Who has answered or skipped what. Never contains the answer itself.
+    match /answerStatus/{id} {
+      allow read: if member();
+      allow create, update: if member() && validRecord()
+        && id == request.resource.data.qid + '_' + me();
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    // The answers. You can always read your own; the other person's only opens once you have
+    // answered the same question. The database enforces this, not just the page.
+    match /answers/{id} {
+      allow get: if member() && (resource.data.owner == me()
+        || exists(/databases/$(database)/documents/answers/$(resource.data.qid + '_' + me())));
+      allow create, update: if member() && validRecord()
+        && id == request.resource.data.qid + '_' + me()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 4000;
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    // Questions you write for each other.
+    match /questions/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord();
+      allow update, delete: if false;
+    }
+
+    // Replies, only on questions you have answered yourself.
+    match /replies/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 500
+        && exists(/databases/$(database)/documents/answers/$(request.resource.data.qid + '_' + me()));
+      allow update: if false;
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    // Notes for each other. The person who gets one can only mark it as read.
+    match /notes/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 1000;
+      allow update: if member() && resource.data.owner != me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    // ---------- Shared: either person can add, change or delete ----------
+
+    function keepsOwner() {
+      return request.resource.data.owner == resource.data.owner;
+    }
+
+    match /plans/{id} {
+      allow read, delete: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && keepsOwner();
+    }
+
+    match /lists/{id} {
+      allow read, delete: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && keepsOwner();
+    }
+
+    match /goals/{id} {
+      allow read, delete: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && keepsOwner();
+    }
+
+    // ---------- Both can read, each person changes only their own ----------
+
+    match /goalEntries/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && resource.data.owner == me() && validRecord();
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    match /memories/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord();
+      allow update: if member() && resource.data.owner == me() && validRecord();
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    match /photos/{id} {
+      allow read: if member();
+      allow create: if member() && validRecord()
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 900000;
+      allow update: if false;
+      allow delete: if member() && resource.data.owner == me();
+    }
+
+    // Everything else is locked.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

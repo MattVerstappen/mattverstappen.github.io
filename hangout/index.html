@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com; frame-src https://*.firebaseapp.com; form-action 'self'; base-uri 'self';">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#0D0A14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hangout">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <title>Hangout</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <link rel="stylesheet" href="/assets/css/fonts.css">
+    <link rel="stylesheet" href="hangout.css?v=20261218b">
+</head>
+<body>
+    <section id="login-view" class="center-view" hidden>
+        <form id="login-form" class="card narrow" autocomplete="on">
+            <img src="icons/icon-192.png" alt="" width="72" height="72" class="logo">
+            <h1>Hangout</h1>
+            <label>Username
+                <input id="login-user" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            </label>
+            <label>Password
+                <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
+            </label>
+            <button type="submit" class="btn primary">Sign in</button>
+            <p class="small muted">You'll stay signed in on this device.</p>
+            <p id="login-error" class="error" role="alert"></p>
+        </form>
+    </section>
+
+    <div id="app-view" hidden>
+        <header class="topbar">
+            <h1 id="title">Hangout</h1>
+            <button class="btn ghost small" id="logout" type="button">Sign out</button>
+        </header>
+        <main id="main"></main>
+        <nav class="tabs" aria-label="Sections">
+            <button type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</button>
+            <button type="button" data-tab="questions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Questions</button>
+            <button type="button" data-tab="plans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Plans</button>
+            <button type="button" data-tab="memories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01"/></svg>Memories</button>
+            <button type="button" data-tab="money"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7l11-3v3M16 13.5h.01"/></svg>Money</button>
+        </nav>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="app.js?v=20261218b"></script>
+</body>
+</html>

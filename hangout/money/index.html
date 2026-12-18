@@ -10,7 +10,7 @@
     <title>Private</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon/favicon-32x32.png">
     <link rel="stylesheet" href="/assets/css/fonts.css">
-    <link rel="stylesheet" href="finance.css?v=20261213i">
+    <link rel="stylesheet" href="finance.css?v=20261218b">
 </head>
 <body>
     <!-- Setup notice (shown until firebase-config.js is filled in) -->
@@ -31,7 +31,6 @@
             <label>Password
                 <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
             </label>
-            <label class="check"><input id="login-remember" type="checkbox"> Keep me signed in on this device</label>
             <button type="submit" class="btn primary">Sign in</button>
             <p id="login-error" class="error" role="alert"></p>
         </form>
@@ -51,6 +50,7 @@
                 <button class="btn ghost small" id="month-today">This month</button>
             </div>
             <div class="top-actions">
+                <a class="btn ghost small" href="../">Back to Hangout</a>
                 <button class="btn ghost small" id="tour-btn" type="button">Tour</button>
                 <button class="btn ghost small" id="logout">Sign out</button>
             </div>
@@ -72,6 +72,6 @@
 
     <div id="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="app.js?v=20261213i"></script>
+    <script type="module" src="app.js?v=20261218b"></script>
 </body>
 </html>

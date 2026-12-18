@@ -1,4 +1,4 @@
-# Private finance tracker (matthewderekrall.com/finance/)
+# Private finance tracker (matthewderekrall.com/hangout/money/)
 
 A hidden, login-protected page for Matthew (Texas) and Bri (Pennsylvania) to track bills, weekly earnings, money in and out, monthly estimates, and a joint view of both.
 
@@ -17,7 +17,7 @@ A hidden, login-protected page for Matthew (Texas) and Bri (Pennsylvania) to tra
 | `tour.js` | The guided tour |
 | `finance.css` | Styling (matches the main site) |
 | `firebase-config.js` | **You fill this in** (step 2) |
-| `firestore.rules` | Database security rules (step 4) |
+| `../firestore.rules` | Database security rules (step 4) |
 
 ## One-time setup (about 15 minutes)
 
@@ -28,7 +28,7 @@ A hidden, login-protected page for Matthew (Texas) and Bri (Pennsylvania) to tra
 
 ### 2. Connect the website
 1. In the project, click the **Web** icon (`</>`) to add a web app. Name it `finance`. Do not tick Firebase Hosting.
-2. Firebase shows a `firebaseConfig` block. Copy those six values into `finance/firebase-config.js`, replacing the `PASTE_...` placeholders.
+2. Firebase shows a `firebaseConfig` block. Copy those six values into `hangout/money/firebase-config.js`, replacing the `PASTE_...` placeholders.
 3. These values are safe to commit. They only identify the project.
 
 ### 3. Turn on logins and create the two accounts
@@ -43,13 +43,13 @@ A hidden, login-protected page for Matthew (Texas) and Bri (Pennsylvania) to tra
 
 ### 4. Create the database and lock it down
 1. **Build > Firestore Database > Create database**. Choose **Production mode** and a US location (for example `nam5`).
-2. Open the **Rules** tab, delete what is there, paste the whole of `finance/firestore.rules`, and click **Publish**.
+2. Open the **Rules** tab, delete what is there, paste the whole of `hangout/firestore.rules`, and click **Publish**.
 
 ### 5. (Recommended) Restrict the API key to your site
 Google Cloud console > **APIs & Services > Credentials**, open the "Browser key (auto created by Firebase)", set **Application restrictions** to **Websites**, and add `https://matthewderekrall.com/*` and `http://localhost/*`.
 
 ### 6. Publish
-Commit and push the `finance` folder. The page goes live at **https://matthewderekrall.com/finance/**. Send Bri the link and her password privately (not in the same message). Each of you can change your password on the **Settings** tab.
+Commit and push the `hangout` folder. The page goes live at **https://matthewderekrall.com/hangout/money/** (the old /finance/ link forwards there). Send Bri the link and her password privately (not in the same message). Each of you can change your password on the **Settings** tab.
 
 ### 7. Turn on receipt scanning (Gemini)
 1. Firebase console > **AI Services > AI Logic** > **Get started**.
@@ -86,5 +86,5 @@ Firebase turns on App Check for AI Logic, so scanning only works once this is do
 ## Good to know
 
 - **Forgotten password**: there is no email reset, because the addresses are not real. In Firebase console > Authentication > Users, delete that user and add them again with the same email and a new password. Their data is kept, because it is tied to the username, not the account.
-- **Making the link harder to guess**: `/finance/` is an obvious path. The data is safe either way, but you can rename the folder to something random (for example `/f-7q2k9x/`) and update `PAGE_URL` in `firebase-config.js`.
-- **Different usernames or domain**: change `PEOPLE` / `LOGIN_DOMAIN` in `firebase-config.js` **and** the two emails in `firestore.rules`, then republish the rules.
+- **Making the link harder to guess**: `/hangout/` is an easy path to guess. The data is safe either way, but you can rename the folder to something random (for example `/f-7q2k9x/`) and update `PAGE_URL` in `firebase-config.js`.
+- **Different usernames or domain**: change `PEOPLE` / `LOGIN_DOMAIN` in `firebase-config.js` **and** the two emails in `hangout/firestore.rules`, then republish the rules.
